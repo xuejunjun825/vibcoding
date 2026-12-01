@@ -831,10 +831,12 @@ if [[ -n "$VPM_VEN_A" && -n "$VPM_REQ_A" && -n "$VPM_REQ_B" ]]; then
         if login_as "vendor1" "Passw0rd!"; then
             api_call GET "/api/req/requirements?page=1&size=1"
             V1_REQ_TOTAL="$(jget_ "$HTTP_BODY" '.total')"
-            if [[ "$VPM_REQ_TOTAL" == "$V1_REQ_TOTAL" ]]; then
-                pass "VENDOR_PM 与同厂商 PMO 的数据域一致（total=${VPM_REQ_TOTAL}，角色不同、范围相同）"
+            # r49：项目隔离上线后，同厂商两角色的「项目成员关系」可能不同（vendor1 兼 PRJ-ORD SME），
+            # 因此不再断言 total 相等，而断言 VENDOR_PM ⊆ 同厂商 PMO 且 VENDOR_PM > 0（更严格的方向性判据）。
+            if [[ -n "$VPM_REQ_TOTAL" && -n "$V1_REQ_TOTAL" ]] && (( VPM_REQ_TOTAL > 0 && VPM_REQ_TOTAL <= V1_REQ_TOTAL )); then
+                pass "VENDOR_PM 数据域 ⊆ 同厂商 PMO（total ${VPM_REQ_TOTAL} ≤ ${V1_REQ_TOTAL}，r49 项目成员关系可使其更窄）"
             else
-                fail "VENDOR_PM 总数 ${VPM_REQ_TOTAL} ≠ 同厂商 PMO ${V1_REQ_TOTAL}" "同厂商两角色应看到同一批需求"
+                fail "VENDOR_PM 总数 ${VPM_REQ_TOTAL:-空} 未落在 (0, 同厂商 PMO ${V1_REQ_TOTAL:-空}] 区间" "VENDOR_PM 必须只看本厂商，且不宽于同厂商 PMO 的角色域"
             fi
         else
             warn "vendor1 登录失败，跳过「同厂商同范围」对照"

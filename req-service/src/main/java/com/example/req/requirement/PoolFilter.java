@@ -9,11 +9,23 @@ import java.util.Locale;
  * @param type      BUS/PDR/RD，null 表示全部
  * @param view      agg（父需求聚合）/ flat（平铺）；两者使用完全相同的 WHERE 与排序
  * @param overdue   true 只返回 plan_end_date 已过且未完成的需求
+ * @param projectId r49 项目筛选（四级项目模型），null 表示不按项目筛
+ * @param productId r49 产品筛选
+ * @param moduleId  r49 模块筛选
  */
 public record PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
                          String priority, String status, Long domainId, Long vendorId, Long orgId,
                          LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
-                         int page, int size) {
+                         int page, int size, Long projectId, Long productId, Long moduleId) {
+
+    /** 兼容构造：r49 之前的 16 参调用方（单测、导出切片）不按项目/产品/模块筛。 */
+    public PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
+                      String priority, String status, Long domainId, Long vendorId, Long orgId,
+                      LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
+                      int page, int size) {
+        this(type, keyword, parentId, releaseId, ownerId, priority, status, domainId, vendorId,
+                orgId, dateFrom, dateTo, view, overdue, page, size, null, null, null);
+    }
 
     public static final int MAX_SIZE = 200;
 
@@ -45,7 +57,8 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
 
     public PoolFilter forExport() {
         return new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority, status,
-                domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, MAX_SIZE);
+                domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, MAX_SIZE,
+                projectId, productId, moduleId);
     }
 
     private static String blankToNull(String value) {

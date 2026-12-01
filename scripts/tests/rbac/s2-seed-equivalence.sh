@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # s2-seed-equivalence.sh — 种子逐格等价（TECHNICAL §3.3、AC-3）
 #
-# 等式（每租户 2013 行）：
+# 等式（每租户 2046 行）：
 #   FUNCTION = PermissionMatrix.accessFor(role, function)         671 行，原样复制
-#   MENU     = max(page.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW   418 行
+#   MENU     = max(page.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW   429 行
 #   ACTION   = max(action.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW 924 行
 #            —— 例外：r24 的 11 条角色×动作显式 DENY 覆盖（只此一处，见第 3 段）
-# 只要 418 + 924 个格子逐格等于这个推导，升级前后的能力就等价：
+# 只要 429 + 935 个格子逐格等于这个推导，升级前后的能力就等价：
 # 旧前端 canAny(功能码) == 新判定「页面非 DENY」，旧按钮判据 == 新动作档位。
 #
 # 期望值不是手抄：由 sys_menu/sys_action 的 function_codes ∪ sys_role_permission 的 FUNCTION 行
@@ -105,13 +105,13 @@ OVERRIDE_JOIN="LEFT JOIN (
 log "${SEGMENT}：种子逐格等价（tenant=${T1_TENANT} id=${TENANT_ID}）"
 
 # ---------------------------------------------------------------- 1. 行数与覆盖
-check_eq "t1 授权行总数 = 2013，且每个角色 183 行" "11 183" \
+check_eq "t1 授权行总数 = 2046，且每个角色 186 行" "11 186" \
     "$(one "SELECT CONCAT(COUNT(DISTINCT role_id), ' ', MAX(c)) FROM (
              SELECT role_id, COUNT(*) AS c FROM sys_role_permission
               WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x")" \
     "缺行在判定里等于 DENY，内置角色会突然失权"
 
-check_eq "FUNCTION 671 格无缺口（11 角色 × 61 功能码）" "671 11 61" \
+check_eq "FUNCTION 682 格无缺口（11 角色 × 62 功能码）" "682 11 62" \
     "$(one "SELECT CONCAT(COUNT(*), ' ', COUNT(DISTINCT role_id), ' ', COUNT(DISTINCT subject_code))
               FROM sys_role_permission
              WHERE tenant_id = ${TENANT_ID} AND subject_type = 'FUNCTION'")" \
@@ -142,14 +142,14 @@ MENU_BAD="$(one "${EXPAND_PAGES}
             ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'
            AND m.access <> COALESCE(e.access, 'ALLOW')")"
-check_eq "MENU 418 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
+check_eq "MENU 429 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
     "页面档位必须由功能码推导（空 ⇒ ALLOW）：升级后旧 canAny 语义不能变"
 
 MENU_COMPARED="$(one "${EXPAND_PAGES}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'")"
-check_eq "MENU 实际比对了 363 格（418 − 55 空格），不是空跑" 363 "${MENU_COMPARED}" \
+check_eq "MENU 实际比对了 374 格（429 − 55 空格），不是空跑" 374 "${MENU_COMPARED}" \
     "比对数不足说明推导没跑：门禁会假绿"
 
 # ---------------------------------------------------------------- 3. ACTION 逐格
@@ -161,15 +161,15 @@ ACTION_BAD="$(one "${EXPAND_ACTIONS}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
            AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN 'DENY'
                                 ELSE COALESCE(e.access, 'ALLOW') END")"
-check_eq "ACTION 924 格逐格 == max(所需功能码)（15 条覆盖例外 ⇒ DENY），不符 = 0" 0 "${ACTION_BAD}" \
+check_eq "ACTION 935 格逐格 == max(所需功能码)（15 条覆盖例外 ⇒ DENY），不符 = 0" 0 "${ACTION_BAD}" \
     "动作档位是按钮判据：一格格错就会出现「按钮亮着、点下去 403」（r17 的类）"
 
 ACTION_COMPARED="$(one "${EXPAND_ACTIONS}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'")"
-check_eq "ACTION 实际比对了 924 格（全量，无空跑）" 924 "${ACTION_COMPARED}" \
-    "84 个动作都有功能码，必须整格比对"
+check_eq "ACTION 实际比对了 935 格（全量，无空跑）" 935 "${ACTION_COMPARED}" \
+    "85 个动作都有功能码，必须整格比对"
 
 # 3.3 覆盖例外本身也要被证明：11 条必须条条命中库里的行。命中数不足说明码写错（或角色不存在），
 # 此时 ACTION_BAD 仍可能全绿——因为错的那行根本没人跟它比。
@@ -239,4 +239,4 @@ if (( PASS != TOTAL )); then
 fi
 report_counts
 printf '  \033[1;30mCANONICAL_HASH=%s\033[0m\n' "${SQL_HASH}"
-ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（418+891 格逐格等价，含 11 条覆盖例外）"
+ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（429+935 格逐格等价，含 11 条覆盖例外）"

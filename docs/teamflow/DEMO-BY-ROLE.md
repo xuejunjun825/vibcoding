@@ -420,3 +420,19 @@ bash scripts/pdr-flow-verify.sh --dry-run       # 免栈只打印断言清单
 ```
 
 截图：`docs/teamflow/demo-shots/pdr-1-review-center.png`、`pdr-2-review-detail.png`、`pdr-3-requirement-tab.png`。
+
+## 4.14 项目组 / 项目 / 产品 / 模块 与项目级隔离（r49 新增）
+
+**角色与入口**：`admin`/`tl1`（PMO）→ 设置 → **项目与产品**（`/admin/projects`，功能码 `project:manage`、动作 `project.action.manage`）。业务方/研发/测试不建主数据，只用「顶部项目切换器」选项目看数据。
+
+**演示数据**（`make platform-demo-reset` 之后）：项目组 2（`PG-SUPPLY` 供应链平台组 / `PG-DIGITAL` 数字化组）、项目 3（`PRJ-ORD` 订单中台 SELF / `PRJ-INV` 库存优化 SELF / `PRJ-VEN-A` 供应商门户 VENDOR=VEN-A）、产品 3（`PRD-TRADE` / `PRD-STOCK` / `PRD-PORTAL`）、模块 8、需求 13 条（`PRJ-ORD` 11 + `PRJ-VEN-A` 2）。
+
+**四步脚本**（约 4 分钟）：
+1. **建主数据**：`POST /projects` 带 `groupId/line/vendorId/startDate/endDate` → 201 且回 `groupName/vendorName`；`line=VENDOR` 缺 `vendorId` → 400 `VENDOR_REQUIRED`；`line=SELF` 带 `vendorId` 会被置 NULL；`startDate>endDate` → 400 `INVALID_DATE_RANGE`。
+2. **多对多**：`PUT /projects/{id}/products {productIds}` 全量替换；未启用的产品挂需求 → 400 `PRODUCT_NOT_IN_PROJECT`；模块与产品不匹配 → 400 `MODULE_MISMATCH`。
+3. **选项目看数据**：`GET /projects/mine` 列出「我参与的项目」；带 `X-Project-Id: <id>` 后 `GET /requirements` 只剩该项目；非成员带头 → 403 `PROJECT_FORBIDDEN`；非成员按 id 读 → 404。
+4. **四处同源**：`projectId/projectCode/projectName/productId/productName/moduleId/moduleName` 在列表、详情、`export.csv`、版本详情 `requirements[]` 同字段同值。
+
+**现场可验证的边界**：项目过滤与既有隔离**叠加**（AND）不是替换——`vendor1` 同时是 `PRJ-ORD` 的 SME，所以可见 **3** 条（ORD 1 + VEN-A 2），而 `vpm1` 只参与 `PRJ-VEN-A` 只见 **2** 条、`vendor2` 0 条；`admin`/PMO 不受项目限制；跨租户 404。
+
+**一条命令**：`make project-model-verify`（36 条，含 3 条负向自检 + 3 个端到端变异 + teardown 双口径残留 0）。

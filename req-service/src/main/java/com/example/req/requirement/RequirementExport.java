@@ -26,9 +26,16 @@ public class RequirementExport {
                 + " exportedAt=" + LocalDateTime.now().format(TS);
     }
 
+    /**
+     * 表头：既有 15 列一个不动、顺序不变，r49 的 7 列追加在末尾（设计 §4「新字段追加在末尾」）。
+     *
+     * <p>导出是「四处同源」的第三处：项目/产品/模块的 id 与名字都取自 {@link View}，与列表/详情
+     * 同一份批量查询，不在这里另写 JOIN。</p>
+     */
     public void writeHeader(PrintWriter out) {
         out.println("code,type,status,priority,title,parentCode,domainId,assigneeVendorId,ownerUserId,"
-                + "estimateDays,actualDays,mrUrl,expectedDeliveryDate,planEndDate,updatedAt");
+                + "estimateDays,actualDays,mrUrl,expectedDeliveryDate,planEndDate,updatedAt,"
+                + "projectId,projectCode,projectName,productId,productName,moduleId,moduleName");
     }
 
     public void writeRows(Writer writer, List<View> rows) {
@@ -39,7 +46,10 @@ public class RequirementExport {
                     csv(row.title()), csv(row.parentCode()), csv(row.domainId()),
                     csv(row.assigneeVendorId()), csv(row.ownerUserId()),
                     csv(row.estimateDays()), csv(row.actualDays()), csv(row.mrUrl()),
-                    csv(row.expectedDeliveryDate()), csv(row.planEndDate()), csv(row.updatedAt())));
+                    csv(row.expectedDeliveryDate()), csv(row.planEndDate()), csv(row.updatedAt()),
+                    csv(row.projectId()), csv(row.projectCode()), csv(row.projectName()),
+                    csv(row.productId()), csv(row.productName()),
+                    csv(row.moduleId()), csv(row.moduleName())));
         }
         out.flush();
     }

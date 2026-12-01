@@ -30,10 +30,20 @@ public class RequirementSimilarQuery {
 
     private final ScopedJdbc jdbc;
     private final RequirementFollowQuery followQuery;
+    /**
+     * r49：项目级隔离。与 {@link RequirementPoolQuery} 用同一个 {@code ProjectScope}
+     * （setter 注入，单测可留空），保证「列表看不到的行，相似检索也看不到」。
+     */
+    private com.example.req.project.ProjectScope projectScope;
 
     public RequirementSimilarQuery(ScopedJdbc jdbc, RequirementFollowQuery followQuery) {
         this.jdbc = jdbc;
         this.followQuery = followQuery;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectScope(com.example.req.project.ProjectScope projectScope) {
+        this.projectScope = projectScope;
     }
 
     public List<RequirementSimilarity.Candidate> candidates(String title, String description,
@@ -54,6 +64,9 @@ public class RequirementSimilarQuery {
                     .append(" OR r.description LIKE :").append(key);
         }
         params.put("terminal", TERMINAL_STATUSES);
+        if (projectScope != null) {
+            projectScope.bind(projectScope.filter(), params);
+        }
         StringBuilder sql = new StringBuilder(
                 "SELECT r.id AS id, r.code AS code, r.type AS type, r.title AS title,"
                         + " r.description AS description, r.status AS status, r.domain_id AS domain_id,"
@@ -62,6 +75,7 @@ public class RequirementSimilarQuery {
                         + " LEFT JOIN sys_user u ON u.id = r.reporter_id AND u.tenant_id = r.tenant_id"
                         + " LEFT JOIN sys_org o ON o.id = r.origin_org_id AND o.tenant_id = r.tenant_id"
                         + " WHERE /*scope:r*/"
+                        + (projectScope == null ? "" : "   AND " + projectScope.predicate("r"))
                         + "   AND r.merged_into_id IS NULL"
                         + "   AND r.status NOT IN (:terminal)");
         if (excludeId != null && excludeId > 0) {

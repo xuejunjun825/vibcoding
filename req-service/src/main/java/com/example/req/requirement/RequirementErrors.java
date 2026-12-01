@@ -38,6 +38,9 @@ public final class RequirementErrors {
     public static final String VENDOR_LOCKED = "VENDOR_LOCKED";
     /** 需求变更单（r40）：字段白名单/收口/审批/应用五类错误码。 */
     public static final String CHANGE_FIELD_NOT_ALLOWED = "CHANGE_FIELD_NOT_ALLOWED";
+    /** 需求挂载（r49）：产品必须已由项目启用；模块必须属于该产品（设计 §5 R4/R5）。 */
+    public static final String PRODUCT_NOT_IN_PROJECT = "PRODUCT_NOT_IN_PROJECT";
+    public static final String MODULE_MISMATCH = "MODULE_MISMATCH";
     public static final String CHANGE_REQUIRED = "CHANGE_REQUIRED";
     public static final String CHANGE_NOT_APPROVED = "CHANGE_NOT_APPROVED";
     public static final String CHANGE_ALREADY_APPLIED = "CHANGE_ALREADY_APPLIED";
@@ -192,6 +195,23 @@ public final class RequirementErrors {
     }
 
     /** 提报时选了调用者无权使用的业务域（403 OUT_OF_SCOPE，detail 带 field 与越权 id）。 */
+    /** R4：产品必须已由项目启用（r49）。projectId 可为空——挂了产品却没挂项目同样拒绝。 */
+    public static ApiException productNotInProject(Long projectId, long productId) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("projectId", projectId);
+        detail.put("productId", productId);
+        return new ApiException(400, PRODUCT_NOT_IN_PROJECT, "产品未在该项目中启用", detail);
+    }
+
+    /** R5：模块必须属于需求的产品（r49）。产品为空也算不匹配——模块不能挂空产品。 */
+    public static ApiException moduleMismatch(long moduleId, Long moduleProductId, Long productId) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("moduleId", moduleId);
+        detail.put("moduleProductId", moduleProductId);
+        detail.put("productId", productId);
+        return new ApiException(400, MODULE_MISMATCH, "模块不属于该产品", detail);
+    }
+
     public static ApiException domainOutOfScope(List<Long> domainIds) {
         return new ApiException(403, OUT_OF_SCOPE, "无权在这些业务域下提报",
                 Map.of("field", "domainIds", "domainIds", domainIds == null ? List.of() : domainIds));

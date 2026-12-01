@@ -123,7 +123,11 @@ public final class PermissionMatrix {
             "REPORT_SHARE",
             // ---- r39 自动化规则（append-only；TECHNICAL §10.1）----
             // 只有平台管理员与内部 PMO 管理规则；厂商账号由 INTERNAL_ONLY 拦截器再挡一层。
-            "automation:manage");
+            "automation:manage",
+            // ---- r49 四级项目模型（append-only）----
+            // 项目组/产品/模块的主数据维护。契约 §6：只给 PLATFORM_ADMIN 与 PMO；
+            // DEV/QA/VENDOR_* 必须 DENY，由 RbacSeeder 显式写 DENY 行（矩阵默认即 DENY）。
+            "project:manage");
 
     /**
      * Role codes, matching PRD §6.1 and {@code sys_role.code} seeded by SeedService.
@@ -398,6 +402,13 @@ public final class PermissionMatrix {
         // 其余九个角色保持 DENY（厂商侧另由 INTERNAL_ONLY 拦截器挡在入口）。
         allow(matrix, "PLATFORM_ADMIN", "automation:manage");
         allow(matrix, "PMO", "automation:manage");
+
+        // ---- r49: 四级项目模型（append-only）----
+        // 项目组/产品/模块是平台主数据：PLATFORM_ADMIN 由 catch-all 拿到，内部 PMO 显式一档；
+        // DEV/QA/VENDOR_* 保持 DENY（契约 §6 明确要求 DENY），RbacSeeder 再写显式 DENY 行
+        // 以防止将来有人给这些角色加「读主数据」的功能码时把写能力一并带进来。
+        allow(matrix, "PLATFORM_ADMIN", "project:manage");
+        allow(matrix, "PMO", "project:manage");
 
         // ---- r24: 第 11 个内置角色「厂商项目经理」（VENDOR_PM） ----
         // 12 ALLOW / 1 RESTRICTED / 47 DENY。本矩阵的契约是「角色 × 61 功能码」，不含动作维度：

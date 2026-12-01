@@ -26,6 +26,10 @@ public final class RequirementDtos {
         public Long ownerUserId;
         /** 可选项目组（r41）：不传 = 不挂项目，行为与 r40 完全一致。 */
         public Long projectId;
+        /** 可选产品（r49）：必须已由 projectId 指向的项目启用（R4，否则 400 PRODUCT_NOT_IN_PROJECT）。 */
+        public Long productId;
+        /** 可选模块（r49）：必须属于 productId 指向的产品（R5，否则 400 MODULE_MISMATCH）。 */
+        public Long moduleId;
         public BigDecimal estimateDays;
         public BigDecimal actualDays;
         public List<Object> attachments = new ArrayList<>();
@@ -49,6 +53,10 @@ public final class RequirementDtos {
         public List<Long> domainIds;
         /** 可选项目组（r41）：不传 = 不改；显式 null 与缺省同义（本类无「清空项目」语义）。 */
         public Long projectId;
+        /** 可选产品（r49）：不传 = 不改；变更时按更新后的 projectId/productId 重跑 R4/R5。 */
+        public Long productId;
+        /** 可选模块（r49）：不传 = 不改。 */
+        public Long moduleId;
         private final Map<String, Object> extra = new LinkedHashMap<>();
 
         @JsonAnySetter
@@ -118,14 +126,23 @@ public final class RequirementDtos {
     public record CreateCommand(String type, String title, String description, List<Long> domainIds,
                                 String priority, LocalDate expectedDeliveryDate, Long parentId,
                                 Long ownerUserId, BigDecimal estimateDays, BigDecimal actualDays,
-                                Long projectId) {
+                                Long projectId, Long productId, Long moduleId) {
+
+        /** 十一参兼容构造：r49 之前的所有调用方与单测都不挂产品/模块。 */
+        public CreateCommand(String type, String title, String description, List<Long> domainIds,
+                             String priority, LocalDate expectedDeliveryDate, Long parentId,
+                             Long ownerUserId, BigDecimal estimateDays, BigDecimal actualDays,
+                             Long projectId) {
+            this(type, title, description, domainIds, priority, expectedDeliveryDate, parentId,
+                    ownerUserId, estimateDays, actualDays, projectId, null, null);
+        }
 
         /** 十参兼容构造：既有单测与拆解路径不挂项目组。 */
         public CreateCommand(String type, String title, String description, List<Long> domainIds,
                              String priority, LocalDate expectedDeliveryDate, Long parentId,
                              Long ownerUserId, BigDecimal estimateDays, BigDecimal actualDays) {
             this(type, title, description, domainIds, priority, expectedDeliveryDate, parentId,
-                    ownerUserId, estimateDays, actualDays, null);
+                    ownerUserId, estimateDays, actualDays, null, null, null);
         }
     }
 }

@@ -147,3 +147,8 @@ clean: ## 清理 Maven 产物与运行态 pid（请先 make dev-down；保留 .n
 distclean: clean ## 额外删除 .nacos 发行包与运行数据
 	@rm -rf .nacos
 	@echo "distclean 完成：下次 make dev-up 会重新下载 Nacos"
+
+# ---- r49 项目组/项目/产品/模块 + 项目级隔离 (20261201-r49) ----
+.PHONY: project-model-verify
+project-model-verify: ## 项目模型门禁 S1–S8 共 36 条（四级主数据/项目级隔离 R1–R7/演示口径；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/project-model-verify.sh

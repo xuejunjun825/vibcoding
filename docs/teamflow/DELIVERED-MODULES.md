@@ -239,3 +239,18 @@
 | 前端 | 提报相似提示（400ms 防抖）、详情「需求热度」卡 + 跟单人抽屉、合并弹层（搜索/相似选目标/原因/错误码）、列表「已并入 #N」与「N 人需要」徽标 |
 | 门禁 | `make pool-ops-verify` = `scripts/pool-ops-verify.sh` **33 条**（P1 相似 7 / P2 跟单 9 / P3 合并 9 / P4 回归 8），`scripts/tests/pool/_lib.sh` 共享原语，teardown 双口径残留 0 |
 | 演示数据 | 需求 12→**13**（新增 `DEMO-R-13`）、账号 14→**15**（新增 `biz2`）、`DEMO-R-02` 预置 6 条跟单 |
+
+## 20. 项目组 / 项目 / 产品 / 模块 四级主数据与项目级隔离（r49）
+
+| 维度 | 事实 |
+|---|---|
+| 数据 | `V25__project_product_module.sql`：新表 `project_group` / `product` / `module` / `project_product`（PK `(project_id, product_id)`）；`project` +`group_id`/`vendor_id`/`line(SELF|VENDOR)`/`start_date`/`end_date`；`requirement` +`product_id`/`module_id`；information_schema 守卫 + PREPARE/EXECUTE、无 FK、历史行 NULL；Flyway 最高 **25** |
+| 结构 | 项目组 → 项目 → （项目 × 产品 多对多）→ 模块；**产品跨项目共享**（业务方拍板），模块挂在产品下；`module` 唯一键 `uk_module_name(product_id, name)` |
+| 隔离 | `ProjectHeaderInterceptor`（`config/WebConfig.java:47-49`）读 `X-Project-Id`；`ProjectScope` 三档：带头→只该项目、管理者不受限、否则「我参与的活跃项目」；SQL 叠加 `project_id IS NULL OR project_id IN (:__projIds)`（空集合写 `0L` 防 `IN ()`）；R1 列表不可见 / R2 详情 404 / R3 管理者全见 / R4 产品须在项目启用 / R5 模块属产品 / R6 越权头 403 / R7 与既有 domain·vendor·org 过滤 AND 叠加 |
+| 接口 | `GET/POST /project-groups`、`GET/POST /products`、`GET/POST /modules`、`GET /projects/mine`、`GET/POST/PUT /projects`、`PUT /projects/{id}/products`、`GET/POST/DELETE /projects/{id}/members`；`CreateProject`/`UpdateProject` 支持 `groupId/line/vendorId/startDate/endDate` |
+| 权限 | 新功能码 `project:manage`（页 `admin.projects` "项目与产品"，PLATFORM_ADMIN+PMO）；新动作 `project.action.manage`（其余角色 DENY，DEV/QA/VENDOR_PM 显式 DENY）；计数：页 **39**、功能码 **62**、动作 **85**、每角色 **186**、授权 **2046**（62+39+85）、ACTION 格 **935**、FUNCTION 格 **682** |
+| 需求字段 | 列表/详情/`export.csv`/版本详情 `requirements[]` 四处同源返回 7 个字段（projectId/Code/Name、productId/Name、moduleId/Name） |
+| 门禁 | `make project-model-verify` → `scripts/project-model-verify.sh` **36 条**（S1 主数据 CRUD / S2 多对多 / S3 四处同源 / S4 筛选真值 / S5 项目隔离 / S6 mine 与成员 / S7 厂商叠加 + 跨租户 / S8 演示口径 + 负向自检 + teardown），3 条负向自检 + 3 个端到端变异（成员集合 +1、不存在 id、去掉隔离头）均可变红 |
+| 单测 | `mvn -pl req-service -am test` → **521**（新增 `ProjectCatalogServiceTest` 14 / `ProjectScopeTest` 9 / `ProjectServiceTest` 17） |
+| 遗留 | `sprint/task/defect/release` 尚无 `project_id` 列（对它们只做成员校验、不追加 SQL 过滤，下一轮补列）；`/products` 返回数组而 `/project-groups` 返回 Page（分页语义不一致）；成员端点缺 `@PreAuthorize` 致 403 detail 误导；演示项目 id 每次 reset 漂移（按 code 现查）；`startDate/endDate` 的 PUT 语义 null=不改，暂不支持清空 |
+| 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-proj` + `qa-proj` + Lead 集成），全部门禁与验收保留 |

@@ -57,6 +57,14 @@ public class RequirementEntity {
     @Column(name = "project_id")
     private Long projectId;
 
+    /** 产品（r49，V25）：项目启用的产品之一；NULL = 未挂产品（历史需求保持 NULL）。 */
+    @Column(name = "product_id")
+    private Long productId;
+
+    /** 模块（r49，V25）：必须属于 {@link #productId} 指向的产品；NULL = 未挂模块。 */
+    @Column(name = "module_id")
+    private Long moduleId;
+
     @Column(name = "domain_id", nullable = false)
     private Long domainId;
 
@@ -175,6 +183,10 @@ public class RequirementEntity {
     public void setCloseReason(String closeReason) { this.closeReason = closeReason; }
     public Long getProjectId() { return projectId; }
     public void setProjectId(Long projectId) { this.projectId = projectId; }
+    public Long getProductId() { return productId; }
+    public void setProductId(Long productId) { this.productId = productId; }
+    public Long getModuleId() { return moduleId; }
+    public void setModuleId(Long moduleId) { this.moduleId = moduleId; }
     public Long getDomainId() { return domainId; }
     public void setDomainId(Long domainId) { this.domainId = domainId; }
     public Long getOriginOrgId() { return originOrgId; }

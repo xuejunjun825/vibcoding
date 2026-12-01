@@ -77,10 +77,14 @@ public class RequirementController {
                            @RequestParam(required = false) LocalDate dateTo,
                            @RequestParam(required = false, defaultValue = "flat") String view,
                            @RequestParam(required = false) Boolean overdue,
+                           @RequestParam(required = false) Long projectId,
+                           @RequestParam(required = false) Long productId,
+                           @RequestParam(required = false) Long moduleId,
                            @RequestParam(defaultValue = "1") int page,
                            @RequestParam(defaultValue = "20") int size) {
         return poolQuery.page(new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
-                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, page, size));
+                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, page, size,
+                projectId, productId, moduleId));
     }
 
     @GetMapping("/search")
@@ -110,7 +114,7 @@ public class RequirementController {
         Created created = requirementService.create(new CreateCommand(request.type, request.title,
                 request.description, domainIds, request.priority, request.expectedDeliveryDate,
                 request.parentId, request.ownerUserId, request.estimateDays, request.actualDays,
-                request.projectId));
+                request.projectId, request.productId, request.moduleId));
         return ResponseEntity.status(201).body(created);
     }
 
@@ -200,9 +204,13 @@ public class RequirementController {
             @RequestParam(required = false) LocalDate dateTo,
             @RequestParam(required = false, defaultValue = "flat") String view,
             @RequestParam(required = false) Boolean overdue,
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Long productId,
+            @RequestParam(required = false) Long moduleId,
             HttpServletResponse response) throws IOException {
         PoolFilter filter = new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
-                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, 20);
+                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, 20,
+                projectId, productId, moduleId);
         long tenantId = TenantContext.require().tenantId();
         long total = poolQuery.count(filter);
 

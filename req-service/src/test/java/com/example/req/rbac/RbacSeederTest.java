@@ -32,13 +32,13 @@ class RbacSeederTest {
         int functions = PermissionMatrix.functions().size();
         int pages = MenuRegistry.pages().size();
         int actions = ActionRegistry.actions().size();
-        assertEquals(61, functions, "FUNCTION layer is the 61-cell matrix row (r39 +1)");
-        assertEquals(38, pages, "MENU layer is one row per registered page (r41 +1)");
-        assertEquals(84, actions, "ACTION layer is one row per registered action (r48 +1: release.action.baseline)");
+        assertEquals(62, functions, "FUNCTION layer is the 62-cell matrix row (r49 +1: project:manage)");
+        assertEquals(39, pages, "MENU layer is one row per registered page (r49 +1: admin.projects)");
+        assertEquals(85, actions, "ACTION layer is one row per registered action (r49 +1: project.action.manage)");
 
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(183, rows.size(), "role " + role);
+            assertEquals(186, rows.size(), "role " + role);
             assertEquals(functions, count(rows, "FUNCTION"), "function rows of " + role);
             assertEquals(pages, count(rows, "MENU"), "menu rows of " + role);
             assertEquals(actions, count(rows, "ACTION"), "action rows of " + role);
@@ -79,7 +79,7 @@ class RbacSeederTest {
         // full 180, and a denied cell is a row carrying 'DENY'.
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(183, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
+            assertEquals(186, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
         }
         assertTrue(RbacSeeder.preset("QA").stream().anyMatch(row -> row.access().equals("DENY")),
                 "QA must carry at least one explicit DENY row");
@@ -120,7 +120,9 @@ class RbacSeederTest {
                 "task.action.close", "sprint.action.create", "sprint.action.close",
                 "test.action.case_edit",
                 // r40：两个变更动作。厂商项目经理不发起、不应用需求变更（11→13）。
-                "req.action.change_request", "req.action.change_apply")) {
+                "req.action.change_request", "req.action.change_apply",
+                // r49：项目主数据维护（派生已 DENY，显式保留同样是为了防扩码）。
+                "project.action.manage")) {
             assertEquals("DENY", single(rows, "ACTION", code).access(), code + " must seed DENY");
         }
         // The three write actions the role keeps: scheduling is its job, defects are its to handle.
@@ -129,12 +131,12 @@ class RbacSeederTest {
         assertEquals(9, rows.stream()
                         .filter(row -> row.subjectType().equals("ACTION") && row.access().equals("ALLOW"))
                         .count(),
-                "9 ACTION rows remain ALLOW (84 − 14 overrides − 61 derivation; r48 denies release.action.baseline)");
+                "9 ACTION rows remain ALLOW (85 − 15 overrides − 61 derivation; r49 denies project.action.manage)");
         // Functional layer is untouched by the override: still the matrix cell.
         assertEquals(PermissionMatrix.accessFor("VENDOR_PM", "release:plan").name(),
                 single(rows, "FUNCTION", "release:plan").access(),
                 "the override lives on the ACTION layer only");
-        assertEquals(183, rows.size(), "the row count never moves: overrides flip a value, not a row");
+        assertEquals(186, rows.size(), "the row count never moves: overrides flip a value, not a row");
     }
 
     @Test

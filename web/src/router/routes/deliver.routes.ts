@@ -130,6 +130,13 @@ const deliverRoutes: RouteRecordRaw[] = [
         meta: { title: '厂商与业务域', navKey: 'admin-vendors', functionCode: 'org:manage' },
       },
       {
+        path: 'projects',
+        name: 'admin-projects',
+        component: () => import('@/views/admin/AdminProjectsView.vue'),
+        // r49：四级主数据与项目级隔离
+        meta: { title: '项目与产品', navKey: 'admin-projects', functionCode: 'project:manage' },
+      },
+      {
         path: 'permissions',
         name: 'admin-permissions',
         component: () => import('@/views/admin/AdminPermissionsView.vue'),
