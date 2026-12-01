@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中船物资需求对标分析</title>
+<title>中船物资「项目管理软件需求」对标分析</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -29,6 +29,9 @@ img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0
 <li><a href="#中船物资项目管理软件需求对标分析"
 id="toc-中船物资项目管理软件需求对标分析">中船物资「项目管理软件需求」对标分析</a>
 <ul>
+<li><a href="#05-业务方澄清结论2026-12-01已闭环"
+id="toc-05-业务方澄清结论2026-12-01已闭环">0.5
+业务方澄清结论（2026-12-01，已闭环）</a></li>
 <li><a href="#1-结论先说" id="toc-1-结论先说">1. 结论先说</a></li>
 <li><a href="#2-逐条对照" id="toc-2-逐条对照">2. 逐条对照</a></li>
 <li><a href="#3-要补的功能按优先级分组每组可独立成一轮交付"
@@ -40,6 +43,9 @@ id="toc-4-建议排期4-轮按依赖排序">4. 建议排期（4
 <li><a href="#5-需要业务方澄清的-5-个点"
 id="toc-5-需要业务方澄清的-5-个点">5. 需要业务方澄清的 5 个点</a></li>
 <li><a href="#6-复现方式" id="toc-6-复现方式">6. 复现方式</a></li>
+<li><a href="#7-澄清后的范围调整与修订排期"
+id="toc-7-澄清后的范围调整与修订排期">7.
+澄清后的范围调整与修订排期</a></li>
 </ul></li>
 </ul></div>
 <h1
@@ -55,6 +61,57 @@ id="中船物资项目管理软件需求对标分析">中船物资「项目管�
 部分 26 条 / 缺失 17 条</strong>（覆盖度约 47%，按"部分"折半计约
 47%）。</p>
 </blockquote>
+<h2 id="05-业务方澄清结论2026-12-01已闭环">0.5
+业务方澄清结论（2026-12-01，已闭环）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>澄清点</th>
+<th>业务方答复</th>
+<th>对方案的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>产品 vs 模块</td>
+<td><strong>要同时有「项目组 / 项目 / 产品 /
+模块」四级</strong>；多个厂商做不同项目，<strong>数据按项目隔离</strong></td>
+<td>项目模型从「平铺项目组」升级为四级主数据；<code>requirement</code>
+增
+<code>project_id</code>/<code>product_id</code>/<code>module_id</code>；隔离边界下沉到<strong>项目</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>两段式发布</td>
+<td><strong>两张独立审批单</strong>（用户测试申请 → 准生产；发版申请 →
+生产）</td>
+<td>不复用单张发布单的两个阶段，各自独立单据、审批链、准入项与快照</td>
+</tr>
+<tr>
+<td>3</td>
+<td>缺陷状态自定义</td>
+<td><strong>状态固定，在其之上允许用户增加自定义标签</strong></td>
+<td>不改状态机，做「标签 +
+固定状态」双维度；统计既能按状态也能按标签</td>
+</tr>
+<tr>
+<td>4</td>
+<td>非项目成员可见性</td>
+<td><strong>一个用户可参与多个项目，用户通过选项目看数据</strong></td>
+<td>顶部项目切换器 +
+项目级数据范围（非成员<strong>列表级不可见</strong>）；与现有 域×厂商 /
+ORG 档叠加而不是替换</td>
+</tr>
+<tr>
+<td>5</td>
+<td>BI 大屏</td>
+<td><strong>先等业务流程做完，再设计</strong></td>
+<td>大屏移出本轮范围，保留看板/自助报表能力</td>
+</tr>
+</tbody>
+</table>
 <h2 id="1-结论先说">1. 结论先说</h2>
 <p>现有系统是「<strong>需求 → 评审 → 排期 → 拆解 → 交付 → 测试 →
 发布准入 → 质量门 → 基线</strong>」的主干，加上域×厂商隔离、三层
@@ -720,5 +777,97 @@ OPEN/DONE/VERIFIED、到期升级）</li>
 无
 <code>sprint_id</code>/<code>project_id</code>、<code>milestone</code>
 只挂 <code>release_id</code>。</li>
+</ul>
+<h2 id="7-澄清后的范围调整与修订排期">7. 澄清后的范围调整与修订排期</h2>
+<h3 id="71-受影响条目的重新判定">7.1 受影响条目的重新判定</h3>
+<table>
+<thead>
+<tr>
+<th>原条目</th>
+<th>原判定</th>
+<th>澄清后</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>项目 §1 项目集-项目两层</td>
+<td>缺失</td>
+<td><strong>缺失（范围扩大为四级）</strong></td>
+<td>变为 项目组→项目→产品→模块 四级主数据</td>
+</tr>
+<tr>
+<td>项目 §3 非成员不可见</td>
+<td>部分</td>
+<td><strong>部分（口径钉死）</strong></td>
+<td>列表级不可见 + 项目切换器；用户可多项目</td>
+</tr>
+<tr>
+<td>需求 §7/§9 需求归属产品/模块</td>
+<td>部分</td>
+<td><strong>缺失（要做）</strong></td>
+<td>需求必须能落到 产品 + 模块，并继承项目的隔离与可见性</td>
+</tr>
+<tr>
+<td>发布 §8 两段式发布</td>
+<td>部分</td>
+<td><strong>缺失（明确要做）</strong></td>
+<td>两张独立单：<code>DEPLOY_TEST</code>（用户测试申请→准生产）、<code>DEPLOY_PROD</code>（发版申请→生产），各有准入与审批链</td>
+</tr>
+<tr>
+<td>测试 §1 缺陷状态可自定义</td>
+<td>缺失</td>
+<td><strong>部分（降级为标签）</strong></td>
+<td>状态固定四态不动，新增标签体系（可配、可统计、可筛选）</td>
+</tr>
+<tr>
+<td>工作台 §5 BI 大屏</td>
+<td>缺失</td>
+<td><strong>本轮不做</strong></td>
+<td>等业务流程完成后单独设计</td>
+</tr>
+</tbody>
+</table>
+<h3 id="72-修订排期4-轮">7.2 修订排期（4 轮）</h3>
+<table>
+<thead>
+<tr>
+<th>轮</th>
+<th>主题</th>
+<th>关键交付</th>
+<th>依赖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>R49</strong></td>
+<td>项目模型与隔离</td>
+<td>项目组/项目/产品/模块四级主数据；<code>requirement.project_id/product_id/module_id</code>；项目成员；顶部项目切换器；项目级数据范围（非成员列表不可见）；演示数据与门禁</td>
+<td>无（结构底座）</td>
+</tr>
+<tr>
+<td><strong>R50</strong></td>
+<td>自定义字段体系</td>
+<td>字段元模型（文本/数字/日期/下拉/多选/人员）；表单必填与增删；列表任意条件查询；审批条件引用；导出与报表兼容</td>
+<td>R49（字段要挂到项目/产品/模块维度）</td>
+</tr>
+<tr>
+<td><strong>R51</strong></td>
+<td>发布单据化 + 测试补强</td>
+<td>两张独立审批单（用户测试/发版）+ 条件必填 + 提交时间窗校验 +
+遗留缺陷措施 + 缺陷自定义标签 + 用例批量评审</td>
+<td>R49、R50</td>
+</tr>
+<tr>
+<td><strong>R52</strong></td>
+<td>复盘 + 告警</td>
+<td>复盘单/类型/字段扩展/改进措施闭环/双向关联；逾期统一标红与告警中心；项目周报模板</td>
+<td>R49</td>
+</tr>
+</tbody>
+</table>
+<h3 id="73-r49-的待确认点">7.3 R49 的待确认点</h3>
+<ul>
+<li>四级是<strong>严格树</strong>（产品挂项目、模块挂产品），还是<strong>产品跨项目共享</strong>（一个产品被多个项目复用、模块挂产品）？前者隔离干净、后者少维护但会带来「同产品多项目」的归属歧义。</li>
 </ul>
 </div></body></html>
