@@ -26,7 +26,7 @@ public final class RequirementChangeViews {
      * 列表行；{@code fields} 是这次变更的真实变化字段（规范序，由已冻结的 before/after 就地算），
      * 空快照的历史行降级为 {@code []} 而不是省略键——前端「—」与 200 都是契约的一部分。
      */
-    public record Row(long id, String changeType, String status, String reason,
+    public record Row(long id, String code, String changeType, String status, String reason,
                       Long createdBy, LocalDateTime createdAt, LocalDateTime appliedAt,
                       List<String> fields, Map<String, Object> impactSummary) {
     }
@@ -37,7 +37,7 @@ public final class RequirementChangeViews {
     public record Item(long changeId, String field, String before, String after) {
     }
 
-    public record Detail(long id, RequirementRef requirement, String changeType, String status,
+    public record Detail(long id, String code, RequirementRef requirement, String changeType, String status,
                          String reason,
                          @JsonInclude(value = JsonInclude.Include.ALWAYS,
                                  content = JsonInclude.Include.ALWAYS)
@@ -53,7 +53,7 @@ public final class RequirementChangeViews {
                          LocalDateTime createdAt, boolean canApply) {
     }
 
-    public record Created(long id, String status, Long instanceId,
+    public record Created(long id, String code, String status, Long instanceId,
                           @JsonInclude(value = JsonInclude.Include.ALWAYS,
                                   content = JsonInclude.Include.ALWAYS)
                           Map<String, Object> impact) {

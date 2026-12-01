@@ -15,6 +15,7 @@ import com.example.platform.contract.RequirementEditability;
 import com.example.req.integration.sonar.SonarProjectKeys;
 import com.example.req.pdr.PdrReviewService;
 import com.example.req.pdr.PdrViews;
+import com.example.req.release.ReleaseService;
 import com.example.req.requirement.RequirementDtos.AssignVendorRequest;
 import com.example.req.requirement.RequirementDtos.CreateCommand;
 import com.example.req.requirement.RequirementDtos.DeliverRequest;
@@ -263,6 +264,15 @@ public class RequirementService {
         Map<String, Object> guardBefore = RequirementEditGuard.snapshot(entity, currentDomains);
         List<String> changed = RequirementEditGuard.changed(
                 guardBefore, RequirementEditGuard.patch(req, currentDomains));
+
+        // ⓪ 版本锁定/发布后整行只读：先于字段矩阵判 409 RELEASE_LOCKED（§6 / S5-1）。
+        //    「版本已锁定，不能再调整需求」是版本侧的错误码，字段侧的 CHANGE_REQUIRED 只是它
+        //    的下游——先报后者会让锁后篡改看起来像「填个变更单就能改」。空 patch（重复保存）
+        //    不触发，避免锁定版本的无人操作把读者挡在 409 上。
+        if (!changed.isEmpty() || RequirementEditGuard.carriesActualDays(req)
+                || projectToAttach != null) {
+            requireReleaseUnlocked(entity);
+        }
 
         if (changed.isEmpty()) {
             if (!RequirementEditGuard.carriesActualDays(req) && projectToAttach == null) {
@@ -1070,6 +1080,31 @@ public class RequirementService {
             throw RequirementErrors.outOfScope("需求", id);
         }
         return entity;
+    }
+
+    /**
+     * 需求所属版本已锁定/已发布 → 409 {@code RELEASE_LOCKED}。
+     *
+     * <p>这是版本侧的闸，不是字段矩阵的一部分：字段矩阵只回答「这个字段该怎么改」，而
+     * 版本锁定回答的是「这个版本还能不能动」。锁后要改内容必须走变更单（apply 有独立通路
+     * 并留锁审计），所以直接 PUT 一律在此止步。</p>
+     */
+    private void requireReleaseUnlocked(RequirementEntity entity) {
+        Long releaseId = entity.getReleaseId();
+        Long tenantId = entity.getTenantId();
+        if (releaseId == null || tenantId == null) {
+            return;
+        }
+        List<String> statuses = jdbcTemplate.queryForList(
+                "SELECT status FROM `release` WHERE tenant_id = ? AND id = ?",
+                String.class, tenantId, releaseId);
+        if (statuses.isEmpty()) {
+            return;
+        }
+        String status = statuses.get(0);
+        if (ReleaseService.STATUS_LOCKED.equals(status) || ReleaseService.STATUS_PUBLISHED.equals(status)) {
+            throw RequirementErrors.releaseLocked(releaseId);
+        }
     }
 
     public RequirementEntity requireWritable(long id) {

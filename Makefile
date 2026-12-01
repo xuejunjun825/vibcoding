@@ -123,6 +123,10 @@ pdr-verify: ## PDR 评审/厂商评估/附件/分类统计/多条意见转任务
 pool-ops-verify: ## 需求池运营门禁 P1–P4 共 33 条（相似检索/我也需要/合并重复/回归；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单）
 	@./scripts/pool-ops-verify.sh
 
+# ---- r48 需求基线（冻结/重拍/差异/导出）(20261201-r48) ----
+baseline-verify: ## 需求基线门禁 S1–S8 共 34 条（冻结与 hash/重拍留痕/差异四类/变更单来源/锁后 409/隔离权限/导出；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/baseline-verify.sh
+
 # ---- r43 需求字段可编辑性 (20261124-r43) ----
 editability-verify: ## 需求字段可编辑性门禁 S1–S6 共 36 条（矩阵/三数组/PUT 两类 409/字段级变更记录/负向自检；先 make platform-up && platform-seed && platform-demo-reset；--static-only 免栈，--twice 连跑两次）
 	@./scripts/editability-verify.sh

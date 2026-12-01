@@ -188,9 +188,10 @@ public final class DemoFixture {
         /**
          * 无 {@code tenant_id} 的子表：经父表子查询限定到本租户。
          *
-         * <p>{@code req_change_item} 是唯一这样的表（V16：{@code PRIMARY KEY (change_id, field)}）；
-         * 父表 {@code req_change} 有 {@code tenant_id}，删除顺序又保证子表先于父表，所以子查询
-         * 能看到待删的父行。硬拼 {@code WHERE tenant_id = ?} 会报
+         * <p>{@code req_change_item}（V16）与 {@code req_baseline_item}（V24）是这类表：主键分别是
+         * {@code (change_id, field)} / {@code (baseline_id, requirement_id)}，都没有 {@code tenant_id}；
+         * 父表 {@code req_change} / {@code req_baseline} 有 {@code tenant_id}，删除顺序又保证子表先于
+         * 父表，所以子查询能看到待删的父行。硬拼 {@code WHERE tenant_id = ?} 会报
          * {@code Unknown column 'tenant_id'} 并让整个 demo-reset 500。</p>
          */
         public static TableReset purgeByParent(String table, String foreignKey, String parentTable) {
@@ -268,6 +269,10 @@ public final class DemoFixture {
             TableReset.purge("defect"),
             TableReset.purgeByParent("req_change_item", "change_id", "req_change"),
             TableReset.purge("req_change"),
+            // 基线（V24）：项表只有 (baseline_id, requirement_id)，本租户范围经父表子查询表达；
+            // 不删则 demo-reset 后旧基线仍 ACTIVE，下次 lock 的 n 会从 2 起跳、验收 S1-1 直接红。
+            TableReset.purgeByParent("req_baseline_item", "baseline_id", "req_baseline"),
+            TableReset.purge("req_baseline"),
             TableReset.purge("wf_cc"),
             TableReset.purge("wf_history"),
             TableReset.purge("wf_task"),

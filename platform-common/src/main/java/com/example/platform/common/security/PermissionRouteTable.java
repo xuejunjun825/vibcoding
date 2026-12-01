@@ -308,6 +308,11 @@ public final class PermissionRouteTable {
         rules.add(rule("POST", "^/releases/\\d+/lock$", action("req.release", "release.action.close")));
         rules.add(rule("POST", "^/releases/\\d+/milestones$",
                 action("req.release", "release.action.update")));
+        // r48 基线重拍：页可见不等于可拍——VENDOR_PM / DEV 都能看见版本，但只有持有
+        // release.action.baseline 的角色（预置里 PLATFORM_ADMIN / PMO / PRODUCT）能重拍。
+        // GET（列表/详情/diff/导出）落在下面的兜底页面规则上，只读不需要动作码。
+        rules.add(rule("POST", "^/releases/\\d+/baselines$",
+                action("req.release", "release.action.baseline")));
         rules.add(rule(null, "^/releases.*$", page("req.release")));
 
         // ---------------------------------------------------------------- deploy orders

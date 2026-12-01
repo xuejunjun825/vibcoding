@@ -114,6 +114,12 @@ public class ReleaseService {
      */
     private final EntityManager entityManager;
 
+    /**
+     * r48：锁定那一刻冻结基线。注入具体服务（而不是反向让它注入 ReleaseService）是为了
+     * 让「冻结」与「锁定」共用同一个事务边界：lock 提交失败，基线也不存在。
+     */
+    private final ReqBaselineService baselineService;
+
     public ReleaseService(ReleaseRepository releaseRepository,
                           ReleaseRequirementRepository releaseRequirementRepository,
                           MilestoneRepository milestoneRepository,
@@ -134,7 +140,8 @@ public class ReleaseService {
                           ApprovalTaskRepository approvalTasks,
                           EntityManager entityManager,
                           RequirementTagQuery requirementTagQuery,
-                          com.example.req.requirement.RequirementFollowQuery requirementFollowQuery) {
+                          com.example.req.requirement.RequirementFollowQuery requirementFollowQuery,
+                          ReqBaselineService baselineService) {
         this.releaseRepository = releaseRepository;
         this.releaseRequirementRepository = releaseRequirementRepository;
         this.milestoneRepository = milestoneRepository;
@@ -156,6 +163,7 @@ public class ReleaseService {
         this.entityManager = entityManager;
         this.requirementTagQuery = requirementTagQuery;
         this.requirementFollowQuery = requirementFollowQuery;
+        this.baselineService = baselineService;
     }
 
     // ------------------------------------------------------------------ create
@@ -331,6 +339,9 @@ public class ReleaseService {
         DataScope scope = TenantContext.require();
         ReleaseEntity release = requireVisible(id);
         if (STATUS_LOCKED.equals(release.getStatus())) {
+            // 重复 lock 幂等：已有 ACTIVE 基线时 freezeOnLock 原样返回、不新增行；历史上
+            // 「锁定过但没冻结」的版本（迁移前锁定的）也在这里补齐，而不是永远缺一份快照。
+            baselineService.freezeOnLock(release, scope);
             return toView(release);
         }
         if (!STATUS_PLAN.equals(release.getStatus())) {
@@ -340,6 +351,9 @@ public class ReleaseService {
         release.setLockedAt(LocalDateTime.now());
         release.setUpdatedBy(scope.userId());
         releaseRepository.save(release);
+        // r48：同一事务冻结基线（契约 §4「锁定自动生成基线」）；基线写失败则锁定回滚，
+        // 不留「锁了但没快照」的中间态。
+        baselineService.freezeOnLock(release, scope);
         auditService.record("RELEASE_LOCK", BIZ_TYPE, id, Map.of("status", STATUS_LOCKED));
         return toView(release);
     }
