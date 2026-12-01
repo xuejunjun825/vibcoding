@@ -136,7 +136,8 @@ public class RequirementChangeService {
         // requirementId 放 detail，既不丢需求维度，也不再把一张变更单的审计挂到需求 id 上。
         auditService.record("CHANGE_REQUESTED", WorkflowVersion.BIZ_REQ_CHANGE, row.getId(), audit);
 
-        return new RequirementChangeViews.Created(row.getId(), row.getStatus(), instanceId, impact);
+        return new RequirementChangeViews.Created(row.getId(), RequirementChangeFields.codeOf(row.getId()),
+                row.getStatus(), instanceId, impact);
     }
 
     /**
@@ -199,7 +200,8 @@ public class RequirementChangeService {
                 || after == null || after.isEmpty())
                 ? List.of()
                 : RequirementChangeFields.changedFields(before, after);
-        return new RequirementChangeViews.Row(row.getId(), row.getChangeType(), row.getStatus(),
+        return new RequirementChangeViews.Row(row.getId(), RequirementChangeFields.codeOf(row.getId()),
+                row.getChangeType(), row.getStatus(),
                 row.getReason(), row.getCreatedBy(), row.getCreatedAt(), row.getAppliedAt(),
                 fields, assessor.summary(json.readMap(row.getImpactJson())));
     }
@@ -212,7 +214,8 @@ public class RequirementChangeService {
         }
         RequirementChangeViews.RequirementRef ref = new RequirementChangeViews.RequirementRef(
                 entity.getId(), entity.getCode(), entity.getTitle(), entity.getType(), entity.getStatus());
-        return new RequirementChangeViews.Detail(row.getId(), ref, row.getChangeType(), row.getStatus(),
+        return new RequirementChangeViews.Detail(row.getId(), RequirementChangeFields.codeOf(row.getId()),
+                ref, row.getChangeType(), row.getStatus(),
                 row.getReason(), json.readMap(row.getBeforeJson()), json.readMap(row.getAfterJson()),
                 applied, json.readMap(row.getImpactJson()), row.getInstanceId(), row.getAppliedAt(),
                 row.getAppliedBy(), row.getCreatedBy(), row.getCreatedAt(), canApply(row));

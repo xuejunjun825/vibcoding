@@ -35,9 +35,9 @@ class RbacRegistryTest {
 
     @Test
     void actionRegistryHasEightyThreeUniqueActions() {
-        assertEquals(83, ActionRegistry.actions().size(),
+        assertEquals(84, ActionRegistry.actions().size(),
                 "r47 appends follow/merge_duplicate to r41's 81");
-        assertEquals(83, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
+        assertEquals(84, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
         assertEquals(ActionRegistry.codes(),
                 ActionRegistry.actions().stream().map(ActionRegistry.ActionDef::code).toList(),
                 "codes() must follow the registry order the admin table renders");

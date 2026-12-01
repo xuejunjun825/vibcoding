@@ -75,6 +75,8 @@ public class RbacSeeder {
             "VENDOR_PM", Set.of(
                     "release.action.create", "release.action.update",
                     "release.action.approve", "release.action.close",
+                    // r48：厂商项目经理要跟踪交付，不拍/重拍基线（重拍会产生一份新的官方快照）。
+                    "release.action.baseline",
                     "task.action.create", "task.action.assign",
                     "task.action.update", "task.action.close",
                     "sprint.action.create", "sprint.action.close",
@@ -84,7 +86,11 @@ public class RbacSeeder {
             // SUB_BUSINESS_LEADER，而契约 §3.3 的准入只有前三个。域负责人持有 req:review 是为了
             // 评审，不该因此获得「把别人的需求合掉」的权限，所以逐动作显式 DENY（推导仍是唯一
             // 默认规则，覆盖只有这一格，测试里当作声明式白名单校验）。
-            "SUB_BUSINESS_LEADER", Set.of("req.action.merge_duplicate"));
+            "SUB_BUSINESS_LEADER", Set.of("req.action.merge_duplicate"),
+            // r48 基线：DEV 的 release:plan 是 RESTRICTED（看得见版本、按域收窄数据），而 RESTRICTED
+            // 在动作层是「通过」。冻结基线不是研发角色的职责（契约 §6「拍/重拍要 release:plan」的
+            // 反面：研发只读），因此显式 DENY，让 dev 重拍落到 403 而不是 200。
+            "DEV", Set.of("release.action.baseline"));
 
     private final SysDb db;
 

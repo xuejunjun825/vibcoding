@@ -208,6 +208,25 @@
 | 门禁 | `make pdr-verify` = `scripts/pdr-flow-verify.sh` **66 条**（S1 前置 / S2 评审 / S3 顺序门 / S4 换厂商 / S5 附件 / S6 统计与多条意见转任务），`scripts/tests/pdr/_lib.sh` 共享原语，teardown 残留 0 |
 | 执行方式 | **离线 Agent Teams 执行**（TeamFlow 宿主的 `subagents` 注册表为空，`teamflow_start` 恒报 noProvider）：后端/QA 门禁/前端/门禁修复分别由子代理完成，Lead 复验并提交 |
 
+## 19. 需求基线：锁定冻结 / 差异 / 重拍（r48）
+
+| 维度 | 事实 |
+|---|---|
+| 数据表 | `req_baseline`（`code BASE-<releaseCode>-<n>`、`status ACTIVE\|SUPERSEDED`、`member_count`、`total_estimate_days`、`content_hash CHAR(64)`、`frozen_at`）+ `req_baseline_item`（12 字段快照，PK `(baseline_id, requirement_id)`），迁移 **V24** |
+| 冻结 | `ReleaseService.lock()` 同事务 `freezeOnLock`；已 LOCKED 早返回也调用（幂等 + 自愈历史锁定版本）；同版本 ACTIVE ≤1 |
+| 接口 | `GET /releases/{id}/baselines`、`GET …/baselines/{bid}`、`POST …/baselines {reason}`、`GET …/baselines/{bid}/diff?against=CURRENT|<bid>`、`GET …/baselines/{bid}/export.xlsx` |
+| 差异 | `added[] / removed[] / changed[{requirementId,code,field,before,after,changeCode?}]` + `summary`；`field` 用 camelCase（`estimateDays`…），方向恒「基线→对照」；无差异返回三空数组非 404 |
+| hash | 规范序列化（12 字段 `|` 连、行间 `\n`、末尾不加换行、`|`/换行/反斜杠转义、null=`∅`、人天 2 位）→ SHA-256；写入算一次、门禁再查一次 |
+| 变更单号 | `req_change` 无 code 列 → 派生 `CHG-<id>`（`RequirementChangeFields.codeOf`），diff/详情/对话统一 |
+| 权限 | 查看 `release.detail`；拍/重拍新动作 **`release.action.baseline`**（功能码 `release:plan`），DEV 显式 DENY；计数 83→**84** 动作 / 182→**183** 每角色 / 2002→**2013** 授权（Grid 913→**924**） |
+| 隔离 | items 走 `ScopedJdbc`（厂商只见本厂商成员）；跨租户 404；`memberCount` 保留快照真值 |
+| 锁后语义 | `PUT /requirements/{id}` → 409 `RELEASE_LOCKED`（前置判断前移到 `RequirementService`，空 patch 仍 200） |
+| 预期演示 | reset 后 `DEMO-REL-1`=PLAN、0 基线（`DemoFixture.DELETE_ORDER` 已含两张基线表）；锁定即得 12 项基线 |
+| 门禁 | `make baseline-verify` → `scripts/baseline-verify.sh` **34** 条（S1 冻结/hash、S2 重拍、S3 差异、S4 变更单来源、S5 锁后 PUT、S6 隔离权限、S7 导出、S8 自检），含 3 条负向自检 + teardown 双口径残留 0 |
+| 单测 | `mvn -pl req-service -am test` → **486**（新增 `ReqBaselineHasherTest` 9 / `ReqBaselineServiceTest` 7 / `ReqBaselineExportTest` 2）|
+| 不做 | 前端基线卡与差异 UI（契约 §10 下一轮）、多版本时间轴、基线级审批、按人/域切片 |
+| 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-baseline` + `qa-baseline` + Lead 集成），全部门禁与验收保留 |
+
 ## 18. 需求池运营：相似 / 我也需要 / 合并重复（r47）
 
 | 维度 | 事实 |

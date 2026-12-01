@@ -303,7 +303,7 @@ class RequirementChangeApplyServiceTest {
     }
 
     private static RequirementChangeViews.Detail detail(String status, boolean canApply) {
-        return new RequirementChangeViews.Detail(CHANGE,
+        return new RequirementChangeViews.Detail(CHANGE, "CHG-" + CHANGE,
                 new RequirementChangeViews.RequirementRef(REQUIREMENT, "PDR-0001", "改后的标题", "PDR", "PENDING_ANALYSIS"),
                 "CONTENT", status, "标题写错了", Map.of("title", "原标题"), Map.of("title", "改后的标题"),
                 List.of(new RequirementChangeViews.Item(CHANGE, "title", "原标题", "改后的标题")),

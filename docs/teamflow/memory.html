@@ -1,42 +1,31 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>团队记忆</title>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>memory</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
-*{box-sizing:border-box}
-body{margin:0;padding:0 60px;background:#fff;color:var(--body);font:400 14px/1.75 -apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif}
-.page{max-width:980px;margin:0 auto;padding:28px 32px}
-h1,h2,h3,h4,h5{color:var(--text);font-weight:600;line-height:1.4}
-h1{font-size:24px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
-h2{font-size:19px;margin:34px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
-h3{font-size:15px;margin:24px 0 8px}
-h4{font-size:14px;margin:18px 0 6px;color:var(--body)}
-p{margin:8px 0}
-a{color:var(--primary);text-decoration:none}
-a:hover{text-decoration:underline}
-hr{border:none;border-top:1px solid var(--divider);margin:24px 0}
-ul,ol{margin:8px 0 8px 22px;padding:0}
-li{margin:4px 0}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
 table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
 th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top;color:var(--text)}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
 tr:hover td{background:#F7F9FC}
-td:first-child,th:first-child{white-space:nowrap}
-code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12px;color:#C7254E;font-family:"SF Mono",Menlo,Consolas,monospace}
-pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12px;line-height:1.6}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
 pre code{background:none;padding:0;color:var(--text)}
 blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
-blockquote p{margin:4px 0}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
 .toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
-.toc ul{margin:0 0 0 18px}
-.toc>ul{margin-left:0}
-.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
-h1.title{display:none}
-.page{max-width:1560px;margin:0 auto;padding:28px 32px}
-img{max-width:100%;height:auto}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
 </style></head><body><div class="page">
-<div class="toc"><div class="toc-title">目录</div>
-<ul>
+<div class="toc"><div class="toc-title">目录</div><ul>
 <li><a href="#teamflow-产品记忆约定--待办"
 id="toc-teamflow-产品记忆约定--待办">TeamFlow 产品记忆（约定 /
 待办）</a>
@@ -771,6 +760,27 @@ reparent/审计）落在 <code>RequirementMergeService</code>。动作
 L22 判据改为「View 规范构造器以必填
 <code>List&lt;TagView&gt; tags</code> 收尾」（tags
 移到参数表末尾，语义不变）。</p></li>
+<li><p>需求基线（r48，2026-12-01）：版本 <code>lock</code>
+同事务冻结基线（<code>req_baseline</code> +
+<code>req_baseline_item</code>，V24），<code>BASE-&lt;releaseCode&gt;-&lt;n&gt;</code>、<code>member_count</code>/<code>total_estimate_days</code>
+与 items 必须一致、<code>content_hash</code> 由规范序列化算 SHA-256（12
+字段 <code>|</code> 连、行间
+<code>\n</code>、末尾不加换行、<code>|</code>/换行/反斜杠转义、null=<code>∅</code>、人天
+2 位）。差异 <code>added/removed/changed</code> +
+<code>summary</code>，<code>field</code> 用
+camelCase、方向恒「基线→对照」，无差异返回三空数组非
+404；<code>changeCode</code> 由 <code>CHG-&lt;id&gt;</code>
+派生（<code>req_change</code> 无 code 列）。新增动作码
+<code>release.action.baseline</code>（功能码
+<code>release:plan</code>，DEV 显式 DENY 才能让研发重拍 403）→ 动作 84 /
+每角色 183 / 授权 2013 / ACTION 格
+924；同步点：<code>platform-demo-reset.sh</code>、<code>platform-verify.sh</code>、<code>rbac-verify.sh</code>、<code>tests/rbac/{s0,s1,s2,s5,s8}</code>。锁后
+<code>PUT /requirements/{id}</code> 语义改为 409
+<code>RELEASE_LOCKED</code>（判定前移到
+<code>RequirementService</code>，空 patch 仍
+200）。演示数据<strong>不预置基线</strong>（基线是锁定产物；锁死演示版本会打红「加成员→锁定」链路），<code>DemoFixture.DELETE_ORDER</code>
+必须含两张基线表。门禁 <code>make baseline-verify</code> 34 条（含 3
+条负向自检与 teardown 双口径残留 0）；单测 481。</p></li>
 <li><p>产品需求评审 + 厂商工时评估（r46，2026-11-25）：PDR
 流程由「拆出来就评估/排期」改为 <strong>评审 → 指派厂商 → 厂商评估 →
 排期 → 拆 RD</strong> 四道顺序门（<code>PDR_REVIEW_REQUIRED</code> /

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACCEPTANCE</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#r48-需求基线--验收记录lead-独立复跑"
+id="toc-r48-需求基线--验收记录lead-独立复跑">r48 需求基线 ·
+验收记录（Lead 独立复跑）</a>
+<ul>
+<li><a href="#1-门禁lead-逐个真跑均-exit-0"
+id="toc-1-门禁lead-逐个真跑均-exit-0">1. 门禁（Lead 逐个真跑，均 exit
+0）</a></li>
+<li><a href="#2-契约裁决本轮拍板已回写-designmd"
+id="toc-2-契约裁决本轮拍板已回写-designmd">2. 契约裁决（本轮拍板，已回写
+DESIGN.md）</a></li>
+<li><a href="#3-残留" id="toc-3-残留">3. 残留</a></li>
+</ul></li>
+</ul></div>
+<h1 id="r48-需求基线--验收记录lead-独立复跑">r48 需求基线 ·
+验收记录（Lead 独立复跑）</h1>
+<ul>
+<li>分支：<code>feat/requirement-baseline</code>（从 main
+<code>730dae5</code>）</li>
+<li>执行方式：TeamFlow <code>teamflow_start</code>
+仍报「没有可用的子代理提供者（subagents 注册表为空）」→ 离线 Agent
+Teams（<code>be-baseline</code> 后端 + <code>qa-baseline</code> 门禁 +
+Lead 集成/复验），门禁与验收保留。</li>
+<li>依据：<code>DESIGN.md</code>（§4 接口、§4.1 差异、§5 hash、§6
+权限、§7 演示数据、§8 验收 S1–S8）</li>
+</ul>
+<h2 id="1-门禁lead-逐个真跑均-exit-0">1. 门禁（Lead 逐个真跑，均 exit
+0）</h2>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make baseline-verify</code>（新增）</td>
+<td><strong>34/34</strong>（S1 冻结/hash 6、S2 重拍 5、S3 差异 7、S4
+变更单 2、S5 锁后 2、S6 隔离权限 5、S7 导出 3、S8 自检 4；含 3
+条负向自检）</td>
+</tr>
+<tr>
+<td><code>platform-verify</code></td>
+<td>208/208</td>
+</tr>
+<tr>
+<td><code>platform-test-negative</code></td>
+<td>132/132</td>
+</tr>
+<tr>
+<td><code>gate-order-verify</code></td>
+<td>21/21</td>
+</tr>
+<tr>
+<td><code>release-flow-verify</code></td>
+<td>44/44</td>
+</tr>
+<tr>
+<td><code>change-verify</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>access-verify</code></td>
+<td>219/219</td>
+</tr>
+<tr>
+<td><code>rbac-verify</code></td>
+<td>113/113</td>
+</tr>
+<tr>
+<td><code>collab-verify</code></td>
+<td>257/257</td>
+</tr>
+<tr>
+<td><code>pdr-flow-verify</code></td>
+<td>66/66</td>
+</tr>
+<tr>
+<td><code>pool-ops-verify</code></td>
+<td>33/33</td>
+</tr>
+<tr>
+<td><code>editability-verify</code></td>
+<td>36/36</td>
+</tr>
+<tr>
+<td><code>automation-verify</code></td>
+<td>40/40</td>
+</tr>
+<tr>
+<td><code>platform-demo-reset</code></td>
+<td>80/80</td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td>25/25</td>
+</tr>
+<tr>
+<td><code>mvn -pl req-service -am test</code></td>
+<td>481 tests, 0 failures</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-契约裁决本轮拍板已回写-designmd">2. 契约裁决（本轮拍板，已回写
+DESIGN.md）</h2>
+<ol type="1">
+<li><strong>hash 字节级</strong>：12 字段 <code>|</code> 连、行间
+<code>\n</code>、<strong>末尾不加换行</strong>、<code>|</code>/换行/反斜杠转义、null=<code>∅</code>、人天
+2 位。</li>
+<li><strong><code>field</code>
+命名与方向</strong>：camelCase（<code>estimateDays</code>…），<code>before</code>
+恒为基线值、<code>after</code> 恒为对照值。</li>
+<li><strong>变更单号</strong>：<code>req_change</code> 无
+<code>code</code> 列 → 派生
+<code>CHG-&lt;id&gt;</code>（<code>RequirementChangeFields.codeOf</code>）。</li>
+<li><strong>新增 1 个动作码</strong>
+<code>release.action.baseline</code>（DEV 显式 DENY），计数 83→84 /
+182→183 / 2002→2013 / Grid 913→924，全部门禁已同步。</li>
+<li><strong>演示数据不预置基线</strong>（基线是锁定的产物；锁死演示版本会打红「加成员→锁定」链路），S8-3
+改为「reset 后 <code>DEMO-REL-1</code>=PLAN 且 0 基线（reset
+清得掉）」。</li>
+</ol>
+<h2 id="3-残留">3. 残留</h2>
+<ul>
+<li>前端「版本详情 · 基线卡 + 差异对比」未做（契约 §10
+明确下一轮）。</li>
+<li><code>lib.sh</code> 中 <code>PLATFORM_DB_*</code> 走
+TCP，本地无密码时 CLI 直查需
+<code>.env</code>；门禁内已带环境，不影响。</li>
+</ul>
+</div></body></html>

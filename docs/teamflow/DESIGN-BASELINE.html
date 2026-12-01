@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESIGN-BASELINE</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#需求基线release-baseline契约与验收"
+id="toc-需求基线release-baseline契约与验收">需求基线（Release
+Baseline）：契约与验收</a>
+<ul>
+<li><a href="#1-一句话目标" id="toc-1-一句话目标">1. 一句话目标</a></li>
+<li><a href="#2-现状取证" id="toc-2-现状取证">2. 现状取证</a></li>
+<li><a href="#3-数据模型迁移-v24" id="toc-3-数据模型迁移-v24">3.
+数据模型（迁移 V24）</a></li>
+<li><a href="#4-接口" id="toc-4-接口">4. 接口</a></li>
+<li><a href="#5-规范序列化与-hash" id="toc-5-规范序列化与-hash">5.
+规范序列化与 hash</a></li>
+<li><a href="#6-权限与隔离" id="toc-6-权限与隔离">6. 权限与隔离</a></li>
+<li><a href="#7-演示数据" id="toc-7-演示数据">7. 演示数据</a></li>
+<li><a href="#8-验收可执行" id="toc-8-验收可执行">8.
+验收（可执行）</a></li>
+<li><a href="#9-明确不做" id="toc-9-明确不做">9. 明确不做</a></li>
+<li><a href="#10-实施切分" id="toc-10-实施切分">10. 实施切分</a></li>
+</ul></li>
+</ul></div>
+<h1 id="需求基线release-baseline契约与验收">需求基线（Release
+Baseline）：契约与验收</h1>
+<blockquote>
+<p>本文是 r48 的实现契约（不是
+PRD）。基线依赖：<code>main = 730dae5</code>（r47 合回后）、Flyway 最高
+<strong>23</strong>、动作 <strong>83</strong>、授权
+<strong>2002</strong>、每角色 <strong>182</strong>、需求 13 / 账号 15。
+三个业务缺口里前两个（需求变更单 r40、需求池运营
+r47）已闭环，本文解决最后一个。</p>
+</blockquote>
+<h2 id="1-一句话目标">1. 一句话目标</h2>
+<p>版本锁定那一刻把「成员 +
+关键字段」冻结成不可变快照，之后任何人问「现在和基线差了什么」都能得到一份带来源（变更单号）的差异；基线可重拍（旧的一律留痕），可导出。</p>
+<h2 id="2-现状取证">2. 现状取证</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>版本状态机</td>
+<td><code>release</code> 有 PLAN / LOCKED /
+PUBLISHED，<code>lock()</code> 后需求调整 409
+<code>RELEASE_LOCKED</code></td>
+<td><code>req-service/src/main/java/com/example/req/release/ReleaseService.java:330-345</code>、<code>:437</code></td>
+</tr>
+<tr>
+<td>成员</td>
+<td><code>release_requirement(release_id, requirement_id, added_by, added_at)</code>，无快照</td>
+<td><code>req-service/src/main/resources/db/migration/V1__platform_schema.sql:244</code></td>
+</tr>
+<tr>
+<td>变更单</td>
+<td>锁后仍可 <code>apply</code>（r40），改动落在
+<code>requirement</code> + <code>req_change_item</code></td>
+<td><code>V16__requirement_change.sql:29/49</code></td>
+</tr>
+<tr>
+<td>基线</td>
+<td><strong>全仓零命中</strong>（<code>grep -rn "baseline" --include=*.java</code>
+只命中 Flyway 的 <code>baselineOnMigrate</code> 与
+<code>DemoApprovalFixture.notificationBaseline</code>）</td>
+<td>本轮新建</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-数据模型迁移-v24">3. 数据模型（迁移 V24）</h2>
+<h3 id="31-req_baseline">3.1 <code>req_baseline</code></h3>
+<table>
+<thead>
+<tr>
+<th>列</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>BIGINT UNSIGNED PK</td>
+<td></td>
+</tr>
+<tr>
+<td>tenant_id / release_id</td>
+<td>BIGINT</td>
+<td>版本级；一个版本可有多条，但 ACTIVE ≤1</td>
+</tr>
+<tr>
+<td>code</td>
+<td>VARCHAR(32)</td>
+<td><code>BASE-&lt;releaseCode&gt;-&lt;n&gt;</code>，n 从 1 递增</td>
+</tr>
+<tr>
+<td>status</td>
+<td>VARCHAR(16)</td>
+<td><code>ACTIVE</code> / <code>SUPERSEDED</code></td>
+</tr>
+<tr>
+<td>frozen_at</td>
+<td>DATETIME(3)</td>
+<td>冻结时刻（= 触发它的 lock/重拍时刻）</td>
+</tr>
+<tr>
+<td>member_count / total_estimate_days</td>
+<td>INT / DECIMAL(10,2)</td>
+<td>快照汇总，供列表与导出直接用（与 items 必须一致，门禁校验）</td>
+</tr>
+<tr>
+<td>content_hash</td>
+<td>CHAR(64)</td>
+<td>规范序列化 SHA-256（§5）</td>
+</tr>
+<tr>
+<td>note / created_by / created_at</td>
+<td></td>
+<td>重拍原因写 note</td>
+</tr>
+</tbody>
+</table>
+<p>唯一键：<code>uk_baseline_code (tenant_id, code)</code>；索引
+<code>idx_baseline_release (tenant_id, release_id, status)</code>。</p>
+<h3 id="32-req_baseline_item">3.2 <code>req_baseline_item</code></h3>
+<p><code>baseline_id, requirement_id, code, type, status, parent_id, priority, domain_id, owner_user_id, assignee_vendor_id, estimate_days, actual_days, title</code>，主键
+<code>(baseline_id, requirement_id)</code>。</p>
+<p><strong>只存快照需要的字段</strong>：不存附件、不存意见、不存子需求树结构（<code>parent_id</code>
+已足够重建）。</p>
+<h3 id="33-冻结不变量">3.3 冻结不变量</h3>
+<ul>
+<li><code>ACTIVE</code> 基线的内容与 <code>content_hash</code>
+一旦写入<strong>不可改</strong>（无 UPDATE 路径，重拍=新建一条 + 旧条
+<code>SUPERSEDED</code>）。</li>
+<li><code>member_count</code> / <code>total_estimate_days</code>
+必须等于 items 的 COUNT 与
+SUM（守护断言，写入时算一次，门禁再查一次）。</li>
+<li>同一版本的 items 按 <code>requirement_id</code> 升序序列化。</li>
+</ul>
+<h2 id="4-接口">4. 接口</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/releases/{id}/baselines</code></td>
+<td>列表（含 ACTIVE 与历史 SUPERSEDED，按 frozen_at 倒序）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/releases/{id}/baselines/{baselineId}</code></td>
+<td>详情 + items</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/releases/{id}/baselines</code></td>
+<td>手动重拍，body <code>{reason}</code> 必填；要求版本
+LOCKED/PUBLISHED，否则 409 <code>RELEASE_NOT_LOCKED</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/releases/{id}/baselines/{baselineId}/diff</code></td>
+<td>差异；可选
+<code>against={otherBaselineId}</code>，缺省对比「当前状态」</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/releases/{id}/baselines/{baselineId}/export.xlsx</code></td>
+<td>导出（带水印，列与页面一致）</td>
+</tr>
+</tbody>
+</table>
+<p>自动冻结：<code>ReleaseService.lock()</code>
+成功后在<strong>同一事务</strong>写入基线；重复 lock 幂等（已有 ACTIVE
+就不再写）。</p>
+<h3 id="41-差异结构">4.1 差异结构</h3>
+<pre><code>{
+  &quot;baseline&quot;: { &quot;id&quot;, &quot;code&quot;, &quot;frozenAt&quot;, &quot;contentHash&quot; },
+  &quot;against&quot;:  { &quot;kind&quot;: &quot;CURRENT&quot; | &quot;BASELINE&quot;, &quot;baselineId&quot;? },
+  &quot;added&quot;:   [ { &quot;requirementId&quot;, &quot;code&quot;, &quot;title&quot;, &quot;status&quot; } ],
+  &quot;removed&quot;: [ { &quot;requirementId&quot;, &quot;code&quot;, &quot;title&quot;, &quot;statusAtSnapshot&quot; } ],
+  &quot;changed&quot;: [ { &quot;requirementId&quot;, &quot;code&quot;, &quot;field&quot;, &quot;before&quot;, &quot;after&quot;, &quot;changeCode&quot;? } ],
+  // field 用 camelCase（与 items/JSON 一致）：estimateDays / actualDays / status / priority / title …；before/after 一律是「基线 → 对照」方向。
+  &quot;summary&quot;: { &quot;addedCount&quot;, &quot;removedCount&quot;, &quot;changedCount&quot; }
+}</code></pre>
+<ul>
+<li><code>added</code> = 当前成员里基线没有的；<code>removed</code> =
+基线里有、当前不在成员里的。</li>
+<li><code>changed</code> 逐字段比较（字段集见第 1 节
+supplement），一个需求多字段变化就出多条。</li>
+<li><strong>来源</strong>：<code>changeCode</code>
+取「该需求在版本锁定后最近一条 <code>APPLIED</code> 的
+<code>req_change_item</code>」所属变更单号；<code>req_change</code>
+表（V16）没有 code 列，单号由主键派生为
+<code>CHG-&lt;id&gt;</code>（<code>RequirementChangeFields.codeOf</code>），diff
+/ 变更详情 / 对话统一用它；取不到就是
+null（例如直接经内部修复脚本改动）。</li>
+<li><strong>方向</strong>：<code>before</code>
+恒为基线快照里的值、<code>after</code> 恒为对照（CURRENT
+现状或另一基线）里的值，<code>against</code> 不会翻转方向。</li>
+<li>无差异返回三个空数组 + summary 全 0，<strong>不是
+404</strong>。</li>
+</ul>
+<h2 id="5-规范序列化与-hash">5. 规范序列化与 hash</h2>
+<blockquote>
+<p>2026-12-01 钉死到字节级：每行 12 个字段用 <code>|</code> 连接，行间用
+<code>\n</code> 连接，<strong>末尾不追加换行</strong>；字段值里的
+<code>|</code>、<code>\n</code>、<code>\\</code> 分别转义为
+<code>\|</code>、<code>\n</code>、<code>\\</code>（标题是唯一可能含这些字符的字段）；null
+一律写 <code>∅</code>；人天保留 2 位小数（<code>DECIMAL</code>
+直出）。任何一处改动都必须同时改这条与
+<code>ReqBaselineHasher</code>。</p>
+</blockquote>
+<pre><code>item → requirement_id | code | type | status | parent_id | priority | domain_id
+       | owner_user_id | assignee_vendor_id | estimate_days(2位) | actual_days(2位) | title
+行内字段固定顺序、UTF-8、`\n` 分隔；null 写 `∅`；所有行按 requirement_id 升序拼接 → SHA-256</code></pre>
+<p>同一份数据重复拍必须同 hash（门禁 S1-3
+连拍两次比对）；任何字段变化必须换 hash（S3 隐含）。</p>
+<h2 id="6-权限与隔离">6. 权限与隔离</h2>
+<blockquote>
+<p>实现时新增 1 个动作码：<code>release.action.baseline</code>（菜单
+<code>req.release</code>，功能码 <code>release:plan</code>）。原因：DEV
+对 <code>release:plan</code> 是 RESTRICTED，直接复用既有 4 个 version
+动作做不出「研发重拍必须 403」；因此单列动作 + 对 DEV 显式
+DENY（<code>RbacSeeder.ACTION_DENY_OVERRIDES</code>）。计数随之
+83→<strong>84</strong> 动作、每角色 182→<strong>183</strong>、总授权
+2002→<strong>2013</strong>（<code>sys_role_permission</code>）。</p>
+</blockquote>
+<ul>
+<li>查看：页面码
+<code>release.detail</code>（<code>/releases/{id}</code>
+已有）；基线接口挂在 <code>/releases/**</code> 下，路由规则沿用。</li>
+<li>拍/重拍：<code>release:plan</code>（PMO /
+产品经理）；<code>dev</code> 不拍。</li>
+<li>隔离：items 读取走
+<code>ScopedJdbc</code>（域×厂商），厂商账号只看到自己承接的成员；跨租户
+404（不泄露存在性）。</li>
+<li>不新增功能码；若必须新增动作码，最多 1 个并同步
+<code>s0</code>/<code>s2</code>/demo-reset 计数。</li>
+</ul>
+<h2 id="7-演示数据">7. 演示数据</h2>
+<ul>
+<li><code>DEMO-REL-1</code> 锁定时自动生成
+<code>BASE-DEMO-REL-1-1</code>（4 条成员，total 人天按成员汇总）。</li>
+<li><strong>不预置基线</strong>：基线是「锁定」的产物，<code>make platform-demo-reset</code>
+之后 <code>DEMO-REL-1</code> 必须仍是 <code>PLAN</code> 且演示租户 0
+条基线（<code>DemoFixture.DELETE_ORDER</code> 必须含
+<code>req_baseline</code> / <code>req_baseline_item</code>，否则出现 r15
+报表残留同类问题）。</li>
+<li>演示路径改为脚本/门禁现场生成：<code>POST /releases/{id}/lock</code>
+自动冻结出基线，再由门禁自造变更单（leaf RD 的 <code>estimateDays</code>
+4→6）→ <code>apply</code> → <code>diff</code> 出 1 条
+<code>changed</code> 且带 <code>changeCode</code>（实测
+<code>CHG-556</code>）。不预置，是为了不把演示版本永久锁死（锁了就无法再加成员，会打红
+change-verify / release-flow 的加成员→锁定链路）。</li>
+<li>demo-reset 计数同步：基线 <strong>1</strong>、基线项
+<strong>4</strong>、已 apply 变更单 <strong>1</strong>。</li>
+</ul>
+<h2 id="8-验收可执行">8. 验收（可执行）</h2>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>断言</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1-1</td>
+<td>版本 lock 后 <code>GET /releases/{id}/baselines</code> 恰好 1 条
+ACTIVE，<code>member_count</code> == items 数</td>
+</tr>
+<tr>
+<td>S1-2</td>
+<td>重复 lock（幂等调用）不新增第二条 ACTIVE</td>
+</tr>
+<tr>
+<td>S1-3</td>
+<td>同一数据连拍两次 <code>content_hash</code> 相同；把某条 estimate 改
+0.5 后再拍 hash 不同</td>
+</tr>
+<tr>
+<td>S1-4</td>
+<td><code>total_estimate_days</code> == items SUM（逐分比对）</td>
+</tr>
+<tr>
+<td>S2-1</td>
+<td>手动重拍 201，旧条变 SUPERSEDED，新条 ACTIVE</td>
+</tr>
+<tr>
+<td>S2-2</td>
+<td>重拍缺 <code>reason</code> → 400
+<code>VALIDATION_FAILED</code>（detail.field=reason）</td>
+</tr>
+<tr>
+<td>S2-3</td>
+<td>未锁定版本重拍 → 409 <code>RELEASE_NOT_LOCKED</code></td>
+</tr>
+<tr>
+<td>S2-4</td>
+<td>审计含 <code>RELEASE_BASELINE_FREEZE</code> 与
+<code>RELEASE_BASELINE_REFREEZE</code></td>
+</tr>
+<tr>
+<td>S3-1</td>
+<td>加一个成员后 diff <code>added</code> == 1，<code>removed</code> ==
+0</td>
+</tr>
+<tr>
+<td>S3-2</td>
+<td>移除一个成员后 diff <code>removed</code> == 1</td>
+</tr>
+<tr>
+<td>S3-3</td>
+<td>改 estimate_days 后 diff <code>changed</code> 命中
+<code>field=estimate_days</code> 且 before/after 正确</td>
+</tr>
+<tr>
+<td>S3-4</td>
+<td>无改动时 diff 三数组全空、summary 全 0</td>
+</tr>
+<tr>
+<td>S3-5</td>
+<td><code>against=</code> 另一条 baseline 时按两条快照比较</td>
+</tr>
+<tr>
+<td>S4-1</td>
+<td>锁后经变更单 apply 的改动出现在 diff，且 <code>changeCode</code>
+等于该变更单号</td>
+</tr>
+<tr>
+<td>S4-2</td>
+<td>未 apply 的变更单不出现在 diff（只有生效才算数）</td>
+</tr>
+<tr>
+<td>S5-1</td>
+<td>锁后直接 <code>PUT /requirements/{id}</code> 仍 409
+<code>RELEASE_LOCKED</code>（基线不成为绕过口）</td>
+</tr>
+<tr>
+<td>S6-1</td>
+<td>厂商 A 与厂商 B 读同一版本基线，items 行数不同且互不含对方</td>
+</tr>
+<tr>
+<td>S6-2</td>
+<td>跨租户读基线 → 404</td>
+</tr>
+<tr>
+<td>S6-3</td>
+<td><code>dev</code> 调重拍 → 403（缺 <code>release:plan</code>）</td>
+</tr>
+<tr>
+<td>S7-1</td>
+<td>导出行数 == items 数，表头与页面列逐字符串相等</td>
+</tr>
+<tr>
+<td>S7-2</td>
+<td>XLSX 带水印（页脚含基线 code 与生成时间）</td>
+</tr>
+<tr>
+<td>S7-3</td>
+<td>导出与页面同一份快照（改一条成员后导出仍是旧快照，直到重拍）</td>
+</tr>
+<tr>
+<td>S8-1</td>
+<td><code>make baseline-verify</code> ≥24 条且 teardown 双口径残留
+0</td>
+</tr>
+<tr>
+<td>S8-2</td>
+<td>既有门禁全绿（platform / negative / access / rbac / release-flow /
+gate-order / change / collab / pdr / pool-ops / editability / automation
+/ demo-reset / lint）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-明确不做">9. 明确不做</h2>
+<ul>
+<li>不做「基线对比的多版本可视化时间轴」、不做「基线级审批」、不做「按人/域切片导出」。</li>
+<li>不做 <code>release</code> 之外的基线（如按迭代/按域拍基线）。</li>
+<li>不修改既有版本锁定语义（锁后 PUT 仍 409）。</li>
+</ul>
+<h2 id="10-实施切分">10. 实施切分</h2>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>内容</th>
+<th>归属</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>迁移 V24 + <code>ReqBaseline*</code> 实体/查询/服务/控制器 +
+<code>ReleaseService.lock()</code> 挂钩 + 差异与 hash + 导出</td>
+<td>后端子代理</td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>scripts/baseline-verify.sh</code>（S1–S7，≥24 条）+
+<code>scripts/tests/baseline/_lib.sh</code> +
+<code>Makefile baseline-verify</code></td>
+<td>门禁子代理</td>
+</tr>
+<tr>
+<td>C</td>
+<td>计数同步（demo-reset / gate-fixture / rbac s0.s2 /
+platform-verify）、全量门禁复跑、截图、文档（DEMO-BY-ROLE
+§4.13、DELIVERED-MODULES §19、memory）</td>
+<td>Lead</td>
+</tr>
+</tbody>
+</table>
+</div></body></html>

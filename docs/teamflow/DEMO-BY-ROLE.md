@@ -352,6 +352,23 @@ bash scripts/automation-verify.sh --static-only # 免栈的静态部分
 
 截图按 §7.4 的 CDP 流程现截（路由换 `/automation/rules` 与 `/automation/runs`），1440×900，落 `docs/teamflow/demo-shots/`。该目录必须可提交：`git check-ignore -v docs/teamflow/demo-shots/r39-automation-r1-success.png` 无输出（未被忽略）。
 
+## 4.13 需求基线：锁定即冻结 / 差异对比 / 重拍留痕（r48 新增）
+
+**角色与入口**：`pm`/`tl1`/`admin` → `POST /api/req/releases/{id}/lock` 自动冻结，随后 `GET /api/req/releases/{id}/baselines`。基线是「锁定」的产物，不由种子预置（`make platform-demo-reset` 之后 `DEMO-REL-1` 仍是 `PLAN`、0 条基线）。
+
+**演示数据**：`DEMO-REL-1`（12 条成员）→ 锁定生成 `BASE-DEMO-REL-1-1`（member_count=12、total=Σ items、content_hash 64 位）。
+
+**三步脚本**（约 3 分钟）：
+1. **冻结**：`POST /releases/{id}/lock` → `GET /releases/{id}/baselines` 恰 1 条 `ACTIVE`；再 `lock` 一次仍是同一条（幂等，不新增）。
+2. **看差异**：改一条成员的人天（RD 走 `PUT /requirements/{id}`；PDR 走变更单 `apply`）→ `GET /releases/{id}/baselines/{bid}/diff` 出 `changed[{code,field:"estimateDays",before,after,changeCode}]`；数据改回后三数组为空、`summary` 全 0（不是 404）。
+3. **重拍留痕**：`POST /releases/{id}/baselines {reason}` → 201 新基线，旧条 `SUPERSEDED`；缺 `reason` 400；未锁定版本 409 `RELEASE_NOT_LOCKED`；审计 `RELEASE_BASELINE_FREEZE` / `RELEASE_BASELINE_REFREEZE`。
+
+**现场可验证的边界**：锁后 `PUT /requirements/{id}` → 409 `RELEASE_LOCKED`（不再是 `CHANGE_REQUIRED`，锁后只能走变更单）；厂商只看本厂商成员（vendor1 3 行 / vendor2 1 行，`memberCount` 仍是快照真值）；跨租户 404；`dev1` 重拍 403 `FORBIDDEN`（`release.action.baseline` 对 DEV 显式 DENY）。
+
+**导出门禁**：`GET /releases/{id}/baselines/{bid}/export.xlsx` 9 列表头逐字符串固定、带 code+日期水印、行数=items（导出不随成员变化）。
+
+**一条命令**：`make baseline-verify`（34 条，含三条负向自检与 teardown 双口径残留 0）。
+
 ## 4.12 需求池运营：相似提示 / 我也需要 / 合并重复（r47 新增）
 
 **角色与入口**：`pm`/`biz1`/`biz2`/二级企业 → 「需求池」`/requirements`、提报 `/requirements/new`、详情 `/requirements/{id}`。

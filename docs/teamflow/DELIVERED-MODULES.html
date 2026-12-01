@@ -1,42 +1,31 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>已交付功能模块清单</title>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DELIVERED-MODULES</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
-*{box-sizing:border-box}
-body{margin:0;padding:0 60px;background:#fff;color:var(--body);font:400 14px/1.75 -apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif}
-.page{max-width:980px;margin:0 auto;padding:28px 32px}
-h1,h2,h3,h4,h5{color:var(--text);font-weight:600;line-height:1.4}
-h1{font-size:24px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
-h2{font-size:19px;margin:34px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
-h3{font-size:15px;margin:24px 0 8px}
-h4{font-size:14px;margin:18px 0 6px;color:var(--body)}
-p{margin:8px 0}
-a{color:var(--primary);text-decoration:none}
-a:hover{text-decoration:underline}
-hr{border:none;border-top:1px solid var(--divider);margin:24px 0}
-ul,ol{margin:8px 0 8px 22px;padding:0}
-li{margin:4px 0}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
 table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
 th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top;color:var(--text)}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
 tr:hover td{background:#F7F9FC}
-td:first-child,th:first-child{white-space:nowrap}
-code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12px;color:#C7254E;font-family:"SF Mono",Menlo,Consolas,monospace}
-pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12px;line-height:1.6}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
 pre code{background:none;padding:0;color:var(--text)}
 blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
-blockquote p{margin:4px 0}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
 .toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
-.toc ul{margin:0 0 0 18px}
-.toc>ul{margin-left:0}
-.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
-h1.title{display:none}
-.page{max-width:1560px;margin:0 auto;padding:28px 32px}
-img{max-width:100%;height:auto}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
 </style></head><body><div class="page">
-<div class="toc"><div class="toc-title">目录</div>
-<ul>
+<div class="toc"><div class="toc-title">目录</div><ul>
 <li><a href="#已交付功能模块清单"
 id="toc-已交付功能模块清单">已交付功能模块清单</a>
 <ul>
@@ -87,6 +76,9 @@ id="toc-17-需求变更单r402026-11-23">17.
 id="toc-17-产品需求评审--厂商工时评估r46第-38-页-pdrreview">17.
 产品需求评审 + 厂商工时评估（r46，第 38 页
 <code>pdr.review</code>）</a></li>
+<li><a href="#19-需求基线锁定冻结--差异--重拍r48"
+id="toc-19-需求基线锁定冻结--差异--重拍r48">19. 需求基线：锁定冻结 /
+差异 / 重拍（r48）</a></li>
 <li><a href="#18-需求池运营相似--我也需要--合并重复r47"
 id="toc-18-需求池运营相似--我也需要--合并重复r47">18. 需求池运营：相似 /
 我也需要 / 合并重复（r47）</a></li>
@@ -906,6 +898,102 @@ RD 进 <code>IN_DEV</code> 后换厂商 <code>409 VENDOR_LOCKED</code></td>
 <code>subagents</code> 注册表为空，<code>teamflow_start</code> 恒报
 noProvider）：后端/QA 门禁/前端/门禁修复分别由子代理完成，Lead
 复验并提交</td>
+</tr>
+</tbody>
+</table>
+<h2 id="19-需求基线锁定冻结--差异--重拍r48">19. 需求基线：锁定冻结 /
+差异 / 重拍（r48）</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据表</td>
+<td><code>req_baseline</code>（<code>code BASE-&lt;releaseCode&gt;-&lt;n&gt;</code>、<code>status ACTIVE|SUPERSEDED</code>、<code>member_count</code>、<code>total_estimate_days</code>、<code>content_hash CHAR(64)</code>、<code>frozen_at</code>）+
+<code>req_baseline_item</code>（12 字段快照，PK
+<code>(baseline_id, requirement_id)</code>），迁移
+<strong>V24</strong></td>
+</tr>
+<tr>
+<td>冻结</td>
+<td><code>ReleaseService.lock()</code> 同事务
+<code>freezeOnLock</code>；已 LOCKED 早返回也调用（幂等 +
+自愈历史锁定版本）；同版本 ACTIVE ≤1</td>
+</tr>
+<tr>
+<td>接口</td>
+<td><code>GET /releases/{id}/baselines</code>、<code>GET …/baselines/{bid}</code>、<code>POST …/baselines {reason}</code>、`GET
+…/baselines/{bid}/diff?against=CURRENT</td>
+</tr>
+<tr>
+<td>差异</td>
+<td><code>added[] / removed[] / changed[{requirementId,code,field,before,after,changeCode?}]</code>
++ <code>summary</code>；<code>field</code> 用
+camelCase（<code>estimateDays</code>…），方向恒「基线→对照」；无差异返回三空数组非
+404</td>
+</tr>
+<tr>
+<td>hash</td>
+<td>规范序列化（12 字段 `</td>
+</tr>
+<tr>
+<td>变更单号</td>
+<td><code>req_change</code> 无 code 列 → 派生
+<code>CHG-&lt;id&gt;</code>（<code>RequirementChangeFields.codeOf</code>），diff/详情/对话统一</td>
+</tr>
+<tr>
+<td>权限</td>
+<td>查看 <code>release.detail</code>；拍/重拍新动作
+<strong><code>release.action.baseline</code></strong>（功能码
+<code>release:plan</code>），DEV 显式 DENY；计数 83→<strong>84</strong>
+动作 / 182→<strong>183</strong> 每角色 / 2002→<strong>2013</strong>
+授权（Grid 913→<strong>924</strong>）</td>
+</tr>
+<tr>
+<td>隔离</td>
+<td>items 走 <code>ScopedJdbc</code>（厂商只见本厂商成员）；跨租户
+404；<code>memberCount</code> 保留快照真值</td>
+</tr>
+<tr>
+<td>锁后语义</td>
+<td><code>PUT /requirements/{id}</code> → 409
+<code>RELEASE_LOCKED</code>（前置判断前移到
+<code>RequirementService</code>，空 patch 仍 200）</td>
+</tr>
+<tr>
+<td>预期演示</td>
+<td>reset 后 <code>DEMO-REL-1</code>=PLAN、0
+基线（<code>DemoFixture.DELETE_ORDER</code> 已含两张基线表）；锁定即得
+12 项基线</td>
+</tr>
+<tr>
+<td>门禁</td>
+<td><code>make baseline-verify</code> →
+<code>scripts/baseline-verify.sh</code> <strong>34</strong> 条（S1
+冻结/hash、S2 重拍、S3 差异、S4 变更单来源、S5 锁后 PUT、S6 隔离权限、S7
+导出、S8 自检），含 3 条负向自检 + teardown 双口径残留 0</td>
+</tr>
+<tr>
+<td>单测</td>
+<td><code>mvn -pl req-service -am test</code> →
+<strong>486</strong>（新增 <code>ReqBaselineHasherTest</code> 9 /
+<code>ReqBaselineServiceTest</code> 7 /
+<code>ReqBaselineExportTest</code> 2）</td>
+</tr>
+<tr>
+<td>不做</td>
+<td>前端基线卡与差异 UI（契约 §10
+下一轮）、多版本时间轴、基线级审批、按人/域切片</td>
+</tr>
+<tr>
+<td>执行方式</td>
+<td>TeamFlow 宿主 <code>subagents</code> 注册表仍为空 → 离线 Agent
+Teams（<code>be-baseline</code> + <code>qa-baseline</code> + Lead
+集成），全部门禁与验收保留</td>
 </tr>
 </tbody>
 </table>

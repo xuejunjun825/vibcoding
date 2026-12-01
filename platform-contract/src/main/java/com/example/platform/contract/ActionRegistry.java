@@ -165,6 +165,9 @@ public final class ActionRegistry {
             action("release.action.update", "req.release", "编辑版本", "release:plan"),
             action("release.action.approve", "req.release", "审批版本", "release:plan"),
             action("release.action.close", "req.release", "关闭版本", "release:plan"),
+            // r48 需求基线：拍/重拍基线是版本上的写动作，功能码仍是 release:plan；
+            // 单列一个动作是为了让「能看见版本」与「能重拍基线」分开（厂商项目经理属于前者）。
+            action("release.action.baseline", "req.release", "冻结版本基线", "release:plan"),
 
             // ---- 发布单 deploy.orders ----
             action("deploy.action.create", "deploy.orders", "新建发布单", "deploy:create"),

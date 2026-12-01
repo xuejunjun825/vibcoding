@@ -58,13 +58,16 @@ class RbacSeedEquivalenceTest {
      * that notices before the seeded rows do.
      */
     @Test
-    void vendorPmCarriesThirteenRealActionOverrides() {
+    void vendorPmCarriesFourteenRealActionOverrides() {
         // r24 的 11 条是「派生会放行、所以必须显式拒绝」；r40 新增的 2 条变更动作当前派生就是
         // DENY（VENDOR_PM 没有 req:split/req:deliver），显式列出是防功能码表以后扩码时静默放行。
+        // r48 的 release.action.baseline 派生是 ALLOW（VENDOR_PM 有 release:plan），属于第一类：
+        // 承接厂商不能重拍基线，否则它能用冻结动作把别人的成员写进快照。
         // 两类都断言最终 DENY；只有第一类额外断言「派生原本是 ALLOW」，那才是 no-op 的判据。
         Set<String> derivedAllow = Set.of(
                 "release.action.create", "release.action.update",
                 "release.action.approve", "release.action.close",
+                "release.action.baseline",
                 "task.action.create", "task.action.assign",
                 "task.action.update", "task.action.close",
                 "sprint.action.create", "sprint.action.close",
@@ -95,9 +98,20 @@ class RbacSeedEquivalenceTest {
                 "req:review derives ALLOW for SUB_BUSINESS_LEADER, so the override is not a no-op");
         assertEquals(Access.DENY, RbacSeeder.actionAccessFor("SUB_BUSINESS_LEADER", mergeDuplicate));
 
+        // r48：DEV 是第三个带 override 的角色。它的 release:plan 是 RESTRICTED，而 RESTRICTED 在
+        // ACTION 层是放行的（只收窄 DataScope），所以「非 PMO 不能重拍基线」必须落成显式 DENY。
+        assertEquals(Set.of("release.action.baseline"),
+                RbacSeeder.actionDenyOverrides("DEV"));
+        ActionRegistry.ActionDef baseline = ActionRegistry.actions().stream()
+                .filter(candidate -> candidate.code().equals("release.action.baseline"))
+                .findFirst().orElseThrow();
+        assertEquals(Access.RESTRICTED, max("DEV", baseline.functionCodes()),
+                "release:plan is RESTRICTED for DEV, which passes the ACTION layer unchecked");
+        assertEquals(Access.DENY, RbacSeeder.actionAccessFor("DEV", baseline));
+
         // Nobody else carries overrides: the 9 pre-existing rows keep the pure max derivation.
         for (String role : PermissionMatrix.roles()) {
-            if ("VENDOR_PM".equals(role) || "SUB_BUSINESS_LEADER".equals(role)) {
+            if ("VENDOR_PM".equals(role) || "SUB_BUSINESS_LEADER".equals(role) || "DEV".equals(role)) {
                 continue;
             }
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
@@ -110,7 +124,7 @@ class RbacSeedEquivalenceTest {
                 .filter(action -> RbacSeeder.actionAccessFor("VENDOR_PM", action) == Access.ALLOW)
                 .count();
         assertEquals(9L, allowed,
-                "VENDOR_PM keeps 9 actions (83 − 13 overrides − 61 derived DENY; r47 adds follow)");
+                "VENDOR_PM keeps 9 actions (84 − 14 overrides − 61 derived DENY; r48 denies release.action.baseline)");
     }
 
     /** A page that binds no function code is not narrowed by the function layer. */
@@ -138,8 +152,8 @@ class RbacSeedEquivalenceTest {
 
     @Test
     void totalRowsAreTwoThousandAndTwo() {
-        assertEquals(2002L, rowCount(),
-                "11 roles × (61 functions + 38 pages + 83 actions) seeded rows per tenant");
+        assertEquals(2013L, rowCount(),
+                "11 roles × (61 functions + 38 pages + 84 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {

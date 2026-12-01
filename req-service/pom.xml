@@ -67,6 +67,14 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
+        <!-- r48 基线导出 XLSX：与 deliver-service 同版本 POI（那边是 5.4.1）。依赖方向是
+             gateway → req / deliver，req 不能反向 import deliver 的 WatermarkSheet，所以这里
+             只引入同一个库、按同一套水印版式渲染（见 ReqBaselineExport）。 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.4.1</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

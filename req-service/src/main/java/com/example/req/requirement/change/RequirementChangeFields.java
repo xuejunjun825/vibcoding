@@ -43,6 +43,15 @@ public final class RequirementChangeFields {
     public static final String STATUS_WITHDRAWN = "WITHDRAWN";
     public static final String STATUS_APPLIED = "APPLIED";
 
+    /**
+     * 变更单号：V16 的 {@code req_change} 没有 code 列（主键即单号），这里由主键派生一个稳定可读的
+     * 单号，供变更单响应与基线 diff 的 {@code changeCode} 同源使用——两处都调这一个方法，
+     * 才不会出现「页面显示 CHG-542、diff 里却是 542」的错位。
+     */
+    public static String codeOf(long id) {
+        return "CHG-" + id;
+    }
+
     public static final String F_TITLE = "title";
     public static final String F_DESCRIPTION = "description";
     public static final String F_PRIORITY = "priority";
