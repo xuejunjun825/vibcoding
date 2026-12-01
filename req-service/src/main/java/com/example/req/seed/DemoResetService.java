@@ -341,6 +341,17 @@ public class DemoResetService {
                 "SELECT COUNT(*) FROM pdr_review_opinion WHERE tenant_id = ?", tenantId));
         counts.put("projectMembers", db.count(
                 "SELECT COUNT(*) FROM project_member WHERE tenant_id = ?", tenantId));
+        // r49：四级项目模型的主数据行数（项目组/产品/模块/项目/项目×产品）。
+        counts.put("projectGroups", db.count(
+                "SELECT COUNT(*) FROM project_group WHERE tenant_id = ?", tenantId));
+        counts.put("products", db.count(
+                "SELECT COUNT(*) FROM product WHERE tenant_id = ?", tenantId));
+        counts.put("modules", db.count(
+                "SELECT COUNT(*) FROM module WHERE tenant_id = ?", tenantId));
+        counts.put("projects", db.count(
+                "SELECT COUNT(*) FROM project WHERE tenant_id = ?", tenantId));
+        counts.put("projectProducts", db.count(
+                "SELECT COUNT(*) FROM project_product WHERE tenant_id = ?", tenantId));
         counts.put("testCases", db.count(
                 "SELECT COUNT(*) FROM test_case WHERE tenant_id = ? AND deleted_at IS NULL", tenantId));
         counts.put("testPlans", db.count("SELECT COUNT(*) FROM test_plan WHERE tenant_id = ?", tenantId));
@@ -498,6 +509,70 @@ public class DemoResetService {
         LocalDate today = LocalDate.now();
         long pm = refs.get("user:pm");
 
+        // 0) r49 四级项目模型主数据（契约 §7）：项目组 → 产品 → 模块 → 项目 → 项目×产品 → 名册。
+        //    必须先于需求插入——需求行的 project_id/product_id/module_id 在下面直接取值，而不是
+        //    事后 UPDATE 回填（回填会多一次遍历，且历史行与演示行就分不清了）。
+        for (Object[] row : DemoFixture.groupRows()) {
+            long groupId = db.insert("INSERT INTO project_group (tenant_id, code, name,"
+                            + " owner_user_id, status, note, created_by, updated_by)"
+                            + " VALUES (?,?,?,?,?,?,?,?)",
+                    tenantId, row[0], row[1], pm, "ACTIVE", row[2], pm, pm);
+            refs.put("group:" + row[0], groupId);
+        }
+        for (Object[] row : DemoFixture.productRows()) {
+            long productId = db.insert("INSERT INTO product (tenant_id, code, name, owner_user_id,"
+                            + " status, note, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?)",
+                    tenantId, row[0], row[1], pm, "ACTIVE", row[2], pm, pm);
+            refs.put("product:" + row[0], productId);
+        }
+        for (Object[] row : DemoFixture.moduleRows()) {
+            Long productId = refs.get("product:" + row[0]);
+            long moduleId = db.insert("INSERT INTO module (tenant_id, product_id, code, name,"
+                            + " sort_no, status, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?)",
+                    tenantId, productId, row[1], row[2], row[3], "ACTIVE", pm, pm);
+            refs.put("module:" + row[1], moduleId);
+        }
+        for (Object[] row : DemoFixture.projectRows()) {
+            String vendorCode = (String) row[4];
+            Long vendorId = vendorCode == null || vendorCode.isEmpty()
+                    ? null : refs.get("vendor:" + vendorCode);
+            // 组内项目全部落在 ORD 域之外时，域过滤会用 domain_id 再收一次；ORD/INV 各归自己的域，
+            // 厂商门户项目用 ORD（门户是采购链的对外面）。
+            String domainCode = "PRJ-INV".equals(row[0]) ? "INV" : "ORD";
+            long projectId = db.insert("INSERT INTO project (tenant_id, code, name, domain_id,"
+                            + " owner_user_id, status, group_id, vendor_id, `line`, start_date,"
+                            + " end_date, created_by, updated_by)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    tenantId, row[0], row[1], refs.get("domain:" + domainCode), pm, "ACTIVE",
+                    refs.get("group:" + row[2]), vendorId, row[3],
+                    Date.valueOf(today.plusDays((Integer) row[5])),
+                    Date.valueOf(today.plusDays((Integer) row[6])), pm, pm);
+            refs.put("project:" + row[0], projectId);
+        }
+        for (Object[] row : DemoFixture.projectProductRows()) {
+            db.update("INSERT INTO project_product (tenant_id, project_id, product_id, active,"
+                            + " created_by) VALUES (?,?,?,?,?)",
+                    tenantId, refs.get("project:" + row[0]), refs.get("product:" + row[1]), 1, pm);
+        }
+        int memberIndex = 0;
+        for (Object[] row : DemoFixture.projectMemberRows()) {
+            Long userId = refs.get("user:" + row[1]);
+            if (userId == null) {
+                continue;
+            }
+            // upsert 而不是裸 insert：同一事务里重跑（失败重试）不因 uk_project_member 报错。
+            db.update("INSERT INTO project_member (tenant_id, project_id, user_id, role_in_project,"
+                            + " active, joined_at) VALUES (?,?,?,?,?,?)"
+                            + " ON DUPLICATE KEY UPDATE role_in_project = VALUES(role_in_project),"
+                            + " active = 1",
+                    tenantId, refs.get("project:" + row[0]), userId, row[2], 1,
+                    Timestamp.valueOf(LocalDateTime.now().minusDays(20)));
+            memberIndex++;
+        }
+        log.info("demo-reset: 插入项目主数据 组 {} / 产品 {} / 模块 {} / 项目 {} / 产品关系 {} / 成员 {}",
+                DemoFixture.GROUP_COUNT, DemoFixture.PRODUCT_COUNT, DemoFixture.MODULE_COUNT,
+                DemoFixture.PROJECT_COUNT, DemoFixture.PROJECT_PRODUCT_COUNT, memberIndex);
+
         // 1) 版本 + 里程碑
         long releaseId = db.insert("INSERT INTO `release` (tenant_id, code, name, domain_id, status,"
                         + " start_date, end_date, planned_release_date, gate_mode, created_by, updated_by)"
@@ -544,8 +619,9 @@ public class DemoResetService {
             long id = db.insert("INSERT INTO requirement (tenant_id, code, type, parent_id, domain_id,"
                             + " origin_org_id, reporter_id, owner_user_id, owner_vendor_id,"
                             + " assignee_vendor_id, title, priority, status, estimate_days, actual_days,"
-                            + " release_id, plan_start_date, plan_end_date, created_by, updated_by)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " release_id, plan_start_date, plan_end_date, created_by, updated_by,"
+                            + " project_id, product_id, module_id)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, code, row[DemoFixture.R_TYPE], parentId, domainId,
                     row[DemoFixture.R_ORG_ID], reporterId, row[DemoFixture.R_OWNER_ID],
                     row[DemoFixture.R_VENDOR_ID], row[DemoFixture.R_VENDOR_ID],
@@ -553,7 +629,9 @@ public class DemoResetService {
                     status, estimate, "DONE".equals(status) ? estimate : null,
                     inRelease ? releaseId : null,
                     Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_START]),
-                    Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_END]), reporterId, reporterId);
+                    Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_END]), reporterId, reporterId,
+                    row[DemoFixture.R_PROJECT_ID], row[DemoFixture.R_PRODUCT_ID],
+                    row[DemoFixture.R_MODULE_ID]);
             requirementIds.put(code, id);
             requirementDomains.put(code, domainId);
             requirementVendors.put(code, (Long) row[DemoFixture.R_VENDOR_ID]);
@@ -663,27 +741,11 @@ public class DemoResetService {
 
         // 10) PDR 评审演示夹具（r41 / 设计 §9）：项目组 + 1 张在评单 + 6 条分类意见（含 1 条已转
         //     任务）+ 2 个附件。挂 DEMO-R-02（PDR，ORD 域），与 DEMO-PROJ-1 同域，评审人选项目组。
-        long projectId = db.insert("INSERT INTO project (tenant_id, code, name, domain_id,"
-                        + " owner_user_id, status, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?)",
-                tenantId, DemoFixture.PROJECT_CODE, DemoFixture.PROJECT_NAME,
-                refs.get("domain:ORD"), pm, "ACTIVE", pm, pm);
-        String[][] projectMembers = {
-                {"po1", "PO"}, {"pm", "PM"}, {"dev1", "DEV"}, {"dev2", "DEV"}, {"qa1", "QA"}};
-        for (String[] member : projectMembers) {
-            Long userId = refs.get("user:" + member[0]);
-            if (userId == null) {
-                continue;
-            }
-            db.update("INSERT INTO project_member (tenant_id, project_id, user_id, role_in_project,"
-                            + " active, joined_at) VALUES (?,?,?,?,?,?)",
-                    tenantId, projectId, userId, member[1], 1,
-                    Timestamp.valueOf(LocalDateTime.now().minusDays(20)));
-        }
-
+        // r49：项目与名册已在上面的第 0 步按契约 §7 整体插入；这里只取主项目引用，
+        // 不再单独建一个「PDR 项目」——同一批业务数据只能有一个项目归属。
+        Long projectId = refs.get("project:" + DemoFixture.PROJECT_CODE);
         String reviewCode = "DEMO-R-02";
         Long reviewRequirementId = requirementIds.get(reviewCode);
-        db.update("UPDATE requirement SET project_id = ? WHERE tenant_id = ? AND id = ?",
-                projectId, tenantId, reviewRequirementId);
         List<Long> reviewerIds = new ArrayList<>();
         for (String username : List.of("po1", "dev1", "dev2", "qa1")) {
             Long userId = refs.get("user:" + username);
@@ -807,6 +869,13 @@ public class DemoResetService {
                 DemoFixture.PDR_OPINION_COUNT);
         expect(violations, "项目组成员数", counts.get("projectMembers"),
                 DemoFixture.PROJECT_MEMBER_COUNT);
+        // r49：2 组 / 3 产品 / 8 模块 / 3 项目 / 4 条项目×产品（契约 §8 S8-1 的夹具前置）。
+        expect(violations, "项目组数", counts.get("projectGroups"), DemoFixture.GROUP_COUNT);
+        expect(violations, "产品数", counts.get("products"), DemoFixture.PRODUCT_COUNT);
+        expect(violations, "模块数", counts.get("modules"), DemoFixture.MODULE_COUNT);
+        expect(violations, "项目数", counts.get("projects"), DemoFixture.PROJECT_COUNT);
+        expect(violations, "项目×产品数", counts.get("projectProducts"),
+                DemoFixture.PROJECT_PRODUCT_COUNT);
         expect(violations, "用例数", counts.get("testCases"), DemoFixture.CASE_COUNT);
         expect(violations, "测试计划数", counts.get("testPlans"), DemoFixture.PLAN_COUNT);
         expect(violations, "计划用例数", counts.get("planCases"), DemoFixture.PLAN_CASE_COUNT);

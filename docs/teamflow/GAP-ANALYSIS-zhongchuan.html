@@ -866,8 +866,17 @@ OPEN/DONE/VERIFIED、到期升级）</li>
 </tr>
 </tbody>
 </table>
-<h3 id="73-r49-的待确认点">7.3 R49 的待确认点</h3>
+<h3 id="73-四级模型已定产品跨项目共享">7.3
+四级模型（已定：产品跨项目共享）</h3>
+<p><strong>结构</strong>：<code>项目组 → 项目</code>；<code>产品 → 模块</code>；<code>项目 × 产品</code>
+<strong>多对多</strong>（<code>project_product</code>）。</p>
 <ul>
-<li>四级是<strong>严格树</strong>（产品挂项目、模块挂产品），还是<strong>产品跨项目共享</strong>（一个产品被多个项目复用、模块挂产品）？前者隔离干净、后者少维护但会带来「同产品多项目」的归属歧义。</li>
+<li>需求同时挂
+<code>project_id</code>（隔离与汇总口径）、<code>product_id</code>、<code>module_id</code>（归属口径），并要求「产品必须已在本项目启用」。</li>
+<li><strong>隔离按项目</strong>：用户可参与多个项目，顶部选项目；非成员<strong>列表级不可见</strong>（不是详情
+403）。</li>
+<li>归属歧义的处理：需求的项目归属以 <code>requirement.project_id</code>
+为准，产品只表示「做的是哪个产品线的哪个模块」；同一产品在两个项目下各有一套需求，互不可见。</li>
+<li>演示与报表：项目维度进数据集（项目/项目组/产品/模块四列），看板可按项目切换。</li>
 </ul>
 </div></body></html>

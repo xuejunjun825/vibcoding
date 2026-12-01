@@ -213,7 +213,11 @@ public final class ActionRegistry {
             // r39：自动化规则页的写动作。highRisk=false —— HIGH_RISK 三条是 r18 冻结语义，
             // 新增第四条会改变 s1 的高危断言口径（TECHNICAL §10.1）。
             action("automation.action.manage", "automation.rules", "管理规则",
-                    "automation:manage"));
+                    "automation:manage"),
+            // r49：项目主数据写动作（项目组/产品/模块/项目×产品）。highRisk=false，
+            // 理由同 r39 —— HIGH_RISK 是 r18 冻结的三条语义，新增会改变 s1 的高危断言口径。
+            action("project.action.manage", "admin.projects", "维护项目主数据",
+                    "project:manage"));
 
     private ActionRegistry() {
     }

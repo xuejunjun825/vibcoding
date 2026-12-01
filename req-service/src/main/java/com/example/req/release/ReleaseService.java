@@ -120,6 +120,14 @@ public class ReleaseService {
      */
     private final ReqBaselineService baselineService;
 
+    /** r49：项目/产品/模块展示名的批量端口（setter 注入，不抬构造器参数）。 */
+    private com.example.req.project.RequirementProjectRefQuery projectRefs;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectRefs(com.example.req.project.RequirementProjectRefQuery projectRefs) {
+        this.projectRefs = projectRefs;
+    }
+
     public ReleaseService(ReleaseRepository releaseRepository,
                           ReleaseRequirementRepository releaseRequirementRepository,
                           MilestoneRepository milestoneRepository,
@@ -586,7 +594,9 @@ public class ReleaseService {
                        r.actual_days AS actual_days, r.mr_url AS mr_url,
                        r.expected_delivery_date AS expected_delivery_date,
                        r.plan_start_date AS plan_start_date, r.plan_end_date AS plan_end_date,
-                       r.closed_at AS closed_at, r.updated_at AS updated_at
+                       r.closed_at AS closed_at, r.updated_at AS updated_at,
+                       r.project_id AS project_id, r.product_id AS product_id,
+                       r.module_id AS module_id
                 FROM release_requirement rr
                 JOIN requirement r ON r.id = rr.requirement_id AND r.tenant_id = rr.tenant_id
                 WHERE rr.tenant_id = :tenantId AND rr.release_id = :releaseId AND /*scope:r*/
@@ -603,20 +613,32 @@ public class ReleaseService {
                                 com.example.req.requirement.Rows.object(row, "id")))
                         .filter(Objects::nonNull)
                         .toList());
+        // r49：版本详情是「四个出口」之一。项目/产品/模块的展示名与列表/详情/导出同源，
+        // 整页一次 IN 查询；这里不另写 JOIN，否则版本页的名字口径迟早和需求池分叉。
+        java.util.Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refs =
+                projectRefs == null ? java.util.Map.of()
+                        : projectRefs.forRequirements(rows.stream()
+                                .map(row -> com.example.req.requirement.Rows.toLong(
+                                        com.example.req.requirement.Rows.object(row, "id")))
+                                .filter(Objects::nonNull)
+                                .toList());
         List<View> views = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = com.example.req.requirement.Rows.toLong(
                     com.example.req.requirement.Rows.object(row, "id"));
             views.add(toRequirementView(row, release, tags.getOrDefault(id, List.of()),
                     follows.getOrDefault(id,
-                            com.example.req.requirement.RequirementFollowQuery.Stats.EMPTY)));
+                            com.example.req.requirement.RequirementFollowQuery.Stats.EMPTY),
+                    refs.getOrDefault(id,
+                            com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
         }
         return views;
     }
 
     private View toRequirementView(Map<String, Object> row, ReleaseEntity release,
                                    List<TagView> tags,
-                                   com.example.req.requirement.RequirementFollowQuery.Stats follow) {
+                                   com.example.req.requirement.RequirementFollowQuery.Stats follow,
+                                   com.example.req.project.RequirementProjectRefQuery.Ref ref) {
         Long parentId = com.example.req.requirement.Rows.toLong(
                 com.example.req.requirement.Rows.object(row, "parent_id"));
         String parentCode = parentId == null ? null : requirementRepository
@@ -654,11 +676,20 @@ public class ReleaseService {
                         com.example.req.requirement.Rows.object(row, "closed_at")),
                 com.example.req.requirement.Rows.toDateTime(
                         com.example.req.requirement.Rows.object(row, "updated_at")),
-                null, actions, Map.of(), null, null,
+                null, actions, Map.of(),
+                com.example.req.requirement.Rows.toLong(
+                        com.example.req.requirement.Rows.object(row, "project_id")), null,
                 follow.followCount(), follow.followedByMe(),
                 com.example.req.requirement.Rows.str(row, "close_reason"),
                 com.example.req.requirement.Rows.toLong(
                         com.example.req.requirement.Rows.object(row, "merged_into_id")),
+                ref.projectCode(), ref.projectName(),
+                com.example.req.requirement.Rows.toLong(
+                        com.example.req.requirement.Rows.object(row, "product_id")),
+                ref.productName(),
+                com.example.req.requirement.Rows.toLong(
+                        com.example.req.requirement.Rows.object(row, "module_id")),
+                ref.moduleName(),
                 tags);
     }
 

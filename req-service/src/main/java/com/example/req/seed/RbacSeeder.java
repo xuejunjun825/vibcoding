@@ -72,16 +72,6 @@ public class RbacSeeder {
      * 批准自己的变更。这里必须在预置层显式 DENY，路由表的动作规则才有意义。</p>
      */
     private static final Map<String, Set<String>> ACTION_DENY_OVERRIDES = Map.of(
-            "VENDOR_PM", Set.of(
-                    "release.action.create", "release.action.update",
-                    "release.action.approve", "release.action.close",
-                    // r48：厂商项目经理要跟踪交付，不拍/重拍基线（重拍会产生一份新的官方快照）。
-                    "release.action.baseline",
-                    "task.action.create", "task.action.assign",
-                    "task.action.update", "task.action.close",
-                    "sprint.action.create", "sprint.action.close",
-                    "test.action.case_edit",
-                    "req.action.change_request", "req.action.change_apply"),
             // r47 重复合并：req:review 的 ALLOW 集是 PLATFORM_ADMIN / PMO / PRODUCT /
             // SUB_BUSINESS_LEADER，而契约 §3.3 的准入只有前三个。域负责人持有 req:review 是为了
             // 评审，不该因此获得「把别人的需求合掉」的权限，所以逐动作显式 DENY（推导仍是唯一
@@ -90,7 +80,21 @@ public class RbacSeeder {
             // r48 基线：DEV 的 release:plan 是 RESTRICTED（看得见版本、按域收窄数据），而 RESTRICTED
             // 在动作层是「通过」。冻结基线不是研发角色的职责（契约 §6「拍/重拍要 release:plan」的
             // 反面：研发只读），因此显式 DENY，让 dev 重拍落到 403 而不是 200。
-            "DEV", Set.of("release.action.baseline"));
+            // r49：project:manage 只给 PLATFORM_ADMIN + PMO。审批链外的人即使将来被授予某个
+            // 「读主数据」的功能码，也不该顺带拿到写主数据的能力，所以研发/测试/厂商三条
+            // 显式 DENY 固化在覆盖表里，而不是只依赖矩阵默认 DENY。
+            "DEV", Set.of("release.action.baseline", "project.action.manage"),
+            "QA", Set.of("project.action.manage"),
+            "VENDOR_PM", Set.of(
+                    "release.action.create", "release.action.update",
+                    "release.action.approve", "release.action.close",
+                    "release.action.baseline",
+                    "task.action.create", "task.action.assign",
+                    "task.action.update", "task.action.close",
+                    "sprint.action.create", "sprint.action.close",
+                    "test.action.case_edit",
+                    "req.action.change_request", "req.action.change_apply",
+                    "project.action.manage"));
 
     private final SysDb db;
 

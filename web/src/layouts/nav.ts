@@ -345,6 +345,15 @@ export const NAV_GROUPS: NavGroup[] = [
         pageCode: 'admin.vendors',
       },
       {
+        // r49：四级主数据（项目组/项目/产品/模块）与项目级隔离的维护入口
+        label: '项目与产品',
+        to: '/admin/projects',
+        icon: 'folder',
+        routeName: 'admin-projects',
+        functionCode: 'project:manage',
+        pageCode: 'admin.projects',
+      },
+      {
         label: '权限总览',
         to: '/admin/permissions',
         icon: 'list',

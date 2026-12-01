@@ -133,7 +133,11 @@ public final class MenuRegistry {
             // r39：自动化规则页。module 沿用既有「设置」（= 前端「平台管理」组），新增模块会让
             // RoleAdminService 的树多出一个只有一页的分组，也会破坏「6 modules」的注册表契约。
             new MenuPage("automation.rules", "设置", "自动化规则", "automation-rules",
-                    List.of("automation:manage"), 90));
+                    List.of("automation:manage"), 90),
+            // r49 四级项目模型：项目组/产品/模块的主数据维护页。sort 取 110，排在 admin.audit(100)
+            // 之后，避免打乱既有页在「设置」组里的顺序（前端按 sort 升序渲染）。
+            new MenuPage("admin.projects", "设置", "项目管理", "admin-projects",
+                    List.of("project:manage"), 110));
 
     private MenuRegistry() {
     }

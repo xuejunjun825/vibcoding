@@ -28,11 +28,11 @@ import org.junit.jupiter.api.Test;
 class PermissionMatrixGridTest {
 
     @Test
-    @DisplayName("11 roles × 61 functions: every cell exists and is defined exactly once")
+    @DisplayName("11 roles × 62 functions: every cell exists and is defined exactly once")
     void everyCellIsDefined() {
         List<PermissionMatrix.Cell> cells = PermissionMatrix.cells();
         int expected = PermissionMatrix.roles().size() * PermissionMatrix.functions().size();
-        assertEquals(671, expected, "the matrix is 11 roles × 61 functions");
+        assertEquals(682, expected, "the matrix is 11 roles × 62 functions");
         assertEquals(expected, cells.size(), "cells() must enumerate the whole grid");
         Set<String> seen = new HashSet<>();
         for (PermissionMatrix.Cell cell : cells) {
@@ -46,7 +46,7 @@ class PermissionMatrixGridTest {
     }
 
     @Test
-    @DisplayName("r24: VENDOR_PM is 12 ALLOW + 1 RESTRICTED + 48 DENY, and the old 10 rows did not move")
+    @DisplayName("r24: VENDOR_PM is 12 ALLOW + 1 RESTRICTED + 49 DENY, and the old 10 rows did not move")
     void vendorPmRow() {
         // The whole point of appending the role instead of editing the ten existing rows: the
         // upgrade must not change a single pre-existing cell. Assert the 12 allowed codes by name
@@ -70,7 +70,7 @@ class PermissionMatrixGridTest {
                 "trace:view is the only RESTRICTED cell (page visible, rows still narrowed)");
         assertEquals(12, allowed.size(), "12 ALLOW");
         assertEquals(1, restricted.size(), "1 RESTRICTED");
-        assertEquals(48, denied, "48 DENY cells (61 − 12 ALLOW − 1 RESTRICTED)");
+        assertEquals(49, denied, "49 DENY cells (62 − 12 ALLOW − 1 RESTRICTED)");
 
         // The four page-admission keys are what keeps 版本/迭代/用例/测试计划 pages visible: a DENY
         // here hides the page entirely, and no ACTION override can bring it back.

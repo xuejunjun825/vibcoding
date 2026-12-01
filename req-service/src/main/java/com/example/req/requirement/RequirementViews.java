@@ -64,6 +64,17 @@ public final class RequirementViews {
                         * 依赖 detail.view 上的这两个字段，只落库不回读等于运营看不到合并去向。
                         */
                        String closeReason, Long mergedIntoId,
+                       /*
+                        * r49 四级项目模型：需求挂到「项目 / 产品 / 模块」。七个字段成对出现
+                        * （id + 展示名），四个出口（列表/详情/导出/版本详情）必须同源，
+                        * 由 RequirementProjectRefQuery 的同一句 SQL 批量填充——名字不在这里回查，
+                        * 否则四个出口各写一段 JOIN，改了展示口径就会漏一处。
+                        *
+                        * 历史需求三对全为 null（V25 之前没有这些列）。
+                        */
+                       String projectCode, String projectName,
+                       Long productId, String productName,
+                       Long moduleId, String moduleName,
                        /* tags 必须是最后一个参数：lint L22 静态锁住「构造器签名以必填 List<TagView> tags 收尾」，
                         * tags 一旦被默认成空表或改成可选，详情就会静默丢标签（r39 Q-1 的原始缺陷）。 */
                        List<TagView> tags) {

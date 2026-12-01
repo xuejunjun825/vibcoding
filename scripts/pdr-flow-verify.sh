@@ -571,6 +571,19 @@ pdr_ck "S3" "$([[ "${MEMBER_OK}" == "5" && "${MEMBER_LIST_LEN}" == "5" ]] && ech
     "成功 ${MEMBER_OK}/5，列表 ${MEMBER_LIST_LEN} 条（role 字段名=${MEMBER_ROLE_KEY:-<未识别>}）body=$(pdr_snippet)" \
     "POST /projects/{id}/members 接受 {userId,roleInProject} 或 {userId,role}；列表返回 5 条"
 
+# r49：需求挂在项目下后，厂商账号必须先是项目成员才能看到该项目需求（R1/R2）。
+# 承接地（vpm1）由 B2-4 提交评估，所以补成成员；vendor2 故意不加，B2-3 仍应 403 OUT_OF_SCOPE。
+for spec in "${VPM1_ID}:SME" "${VENDOR2_ID}:SME"; do
+    uid="${spec%%:*}"; role="${spec#*:}"
+    pdr_post "/api/req/projects/${PROJECT_ID}/members" \
+        "$(jq -cn --argjson u "${uid}" --arg r "${role}" '{userId:$u,roleInProject:$r}')"
+    if ! [[ "${PDR_HTTP_CODE}" == "200" || "${PDR_HTTP_CODE}" == "201" ]]; then
+        pdr_post "/api/req/projects/${PROJECT_ID}/members" \
+            "$(jq -cn --argjson u "${uid}" --arg r "${role}" '{userId:$u,role:$r}')"
+    fi
+done
+
+
 pdr_login pm || pdr_abort "pm 登录失败"
 create_req BUS "PDR门禁BUS-${RTAG}" "" "" "${DOMAIN_ID}"
 BUS_ID="${CREATED_REQ_ID}"

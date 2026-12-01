@@ -21,11 +21,12 @@ import org.junit.jupiter.api.Test;
 class RbacRegistryTest {
 
     @Test
-    void pageRegistryHasThirtyEightUniquePagesInSixModules() {
-        assertEquals(38, MenuRegistry.pages().size(), "r41 appends the pdr.review page to r39's 37");
-        assertEquals(38, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
-        assertEquals(6, MenuRegistry.modules().size(), "38 pages grouped in 6 modules");
-        assertEquals(37, MenuRegistry.pages().stream()
+    void pageRegistryHasThirtyNineUniquePagesInSixModules() {
+        assertEquals(39, MenuRegistry.pages().size(),
+                "r49 appends the admin.projects page to r41's 38");
+        assertEquals(39, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
+        assertEquals(6, MenuRegistry.modules().size(), "39 pages grouped in 6 modules");
+        assertEquals(38, MenuRegistry.pages().stream()
                 .map(MenuRegistry.MenuPage::routeName).distinct().count(),
                 "route names are unique except /requirements, which two pages share");
         assertTrue(MenuRegistry.isRegistered("admin.roles"));
@@ -34,10 +35,10 @@ class RbacRegistryTest {
     }
 
     @Test
-    void actionRegistryHasEightyThreeUniqueActions() {
-        assertEquals(84, ActionRegistry.actions().size(),
-                "r47 appends follow/merge_duplicate to r41's 81");
-        assertEquals(84, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
+    void actionRegistryHasEightyFiveUniqueActions() {
+        assertEquals(85, ActionRegistry.actions().size(),
+                "r49 appends project.action.manage to r47's 84");
+        assertEquals(85, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
         assertEquals(ActionRegistry.codes(),
                 ActionRegistry.actions().stream().map(ActionRegistry.ActionDef::code).toList(),
                 "codes() must follow the registry order the admin table renders");
@@ -102,10 +103,10 @@ class RbacRegistryTest {
             bound.addAll(page.functionCodes());
         }
         List<String> unbound = MenuRegistry.unboundFunctionCodes();
-        assertEquals(61, all.size(), "the matrix authorises 61 function codes (r39 +1)");
-        assertEquals(31, bound.size(), "31 are bound to a page");
+        assertEquals(62, all.size(), "the matrix authorises 62 function codes (r49 +1: project:manage)");
+        assertEquals(32, bound.size(), "32 are bound to a page (r49: admin.projects binds project:manage)");
         assertEquals(30, unbound.size(), "the other 30 are the group the admin tree now shows");
-        assertEquals(all.size(), bound.size() + unbound.size(), "bound + unbound == 61");
+        assertEquals(all.size(), bound.size() + unbound.size(), "bound + unbound == 62");
         assertTrue(new HashSet<>(all).containsAll(unbound), "unbound must come from the matrix");
         Set<String> overlap = new HashSet<>(bound);
         overlap.retainAll(unbound);

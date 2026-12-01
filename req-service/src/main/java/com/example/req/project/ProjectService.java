@@ -1,5 +1,6 @@
 package com.example.req.project;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -55,8 +56,9 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public List<ProjectViews.ProjectView> list(String status) {
         DataScope scope = TenantContext.require();
-        StringBuilder sql = new StringBuilder("SELECT p.id, p.code, p.name, p.domain_id,"
-                + " p.owner_user_id, p.status, p.created_at FROM project p"
+        StringBuilder sql = new StringBuilder(VIEW_COLUMNS + " FROM project p"
+                + " LEFT JOIN project_group g ON g.id = p.group_id AND g.tenant_id = p.tenant_id"
+                + " LEFT JOIN sys_vendor v ON v.id = p.vendor_id AND v.tenant_id = p.tenant_id"
                 + " WHERE p.tenant_id = ?");
         List<Object> params = new ArrayList<>();
         params.add(scope.tenantId());
@@ -81,16 +83,49 @@ public class ProjectService {
         return result;
     }
 
+    /**
+     * 项目详情：成员名册 + r49 的四组派生量（组名 / 项目线 / 厂商名 / 已启用产品 / 在册人数）。
+     *
+     * <p>四组派生量一次查完（两个标量子查询 + 一个产品 id 查询），不按成员逐行回查——详情页
+     * 每次刷新都会走这里，N+1 会被成员名的 JOIN 掩盖成「偶尔慢」。</p>
+     */
     @Transactional(readOnly = true)
     public ProjectViews.ProjectDetail detail(long id) {
-        return new ProjectViews.ProjectDetail(get(id), members(id));
+        ProjectViews.ProjectView project = get(id);
+        List<ProjectViews.MemberView> members = members(id);
+        Object[] extra = db.row("SELECT g.name, p.`line`, v.name,"
+                        + " (SELECT COUNT(*) FROM project_product pp WHERE pp.tenant_id = p.tenant_id"
+                        + "   AND pp.project_id = p.id AND pp.active = 1) AS product_count,"
+                        + " (SELECT COUNT(*) FROM project_member m WHERE m.tenant_id = p.tenant_id"
+                        + "   AND m.project_id = p.id AND m.active = 1) AS member_count"
+                        + " FROM project p"
+                        + " LEFT JOIN project_group g ON g.id = p.group_id AND g.tenant_id = p.tenant_id"
+                        + " LEFT JOIN sys_vendor v ON v.id = p.vendor_id AND v.tenant_id = p.tenant_id"
+                        + " WHERE p.id = ? AND p.tenant_id = ?",
+                        id, TenantContext.require().tenantId())
+                .orElseThrow(() -> new ApiException(404, "PROJECT_NOT_FOUND", "项目不存在",
+                        Map.of("projectId", id)));
+        List<Long> productIds = new ArrayList<>();
+        for (Object value : db.scalars("SELECT product_id FROM project_product"
+                + " WHERE tenant_id = ? AND project_id = ? AND active = 1 ORDER BY product_id",
+                TenantContext.require().tenantId(), id)) {
+            productIds.add(SysDb.asLong(value));
+        }
+        return new ProjectViews.ProjectDetail(project, members,
+                SysDb.asString(extra[0]),
+                extra[1] == null ? "SELF" : SysDb.asString(extra[1]),
+                SysDb.asString(extra[2]),
+                List.copyOf(productIds),
+                SysDb.asLong(extra[4]));
     }
 
     @Transactional(readOnly = true)
     public ProjectViews.ProjectView get(long id) {
         DataScope scope = TenantContext.require();
-        Optional<Object[]> row = db.row("SELECT p.id, p.code, p.name, p.domain_id, p.owner_user_id,"
-                + " p.status, p.created_at FROM project p WHERE p.id = ? AND p.tenant_id = ?",
+        Optional<Object[]> row = db.row(VIEW_COLUMNS + " FROM project p"
+                        + " LEFT JOIN project_group g ON g.id = p.group_id AND g.tenant_id = p.tenant_id"
+                        + " LEFT JOIN sys_vendor v ON v.id = p.vendor_id AND v.tenant_id = p.tenant_id"
+                        + " WHERE p.id = ? AND p.tenant_id = ?",
                 id, scope.tenantId());
         if (row.isEmpty()) {
             throw new ApiException(404, "PROJECT_NOT_FOUND", "项目不存在或不在你的数据范围内",
@@ -119,12 +154,19 @@ public class ProjectService {
             throw new ApiException(400, "VALIDATION_FAILED", "code 只能是大写字母/数字/短横线（2-32 位）",
                     Map.of("field", "code"));
         }
+        Placement placement = placement(scope.tenantId(), request.groupId(), request.line(),
+                request.vendorId());
+        requireDateRange(request.startDate(), request.endDate());
         long id;
         try {
             id = db.insert("INSERT INTO project (tenant_id, code, name, domain_id, owner_user_id,"
-                            + " status, created_by, updated_by) VALUES (?,?,?,?,?,'ACTIVE',?,?)",
+                            + " status, group_id, `line`, vendor_id, start_date, end_date,"
+                            + " created_by, updated_by)"
+                            + " VALUES (?,?,?,?,?,'ACTIVE',?,?,?,?,?,?,?)",
                     scope.tenantId(), code, request.name().trim(), request.domainId(),
-                    request.ownerUserId(), scope.userId(), scope.userId());
+                    request.ownerUserId(), placement.groupId(), placement.line(),
+                    placement.vendorId(), request.startDate(), request.endDate(),
+                    scope.userId(), scope.userId());
         } catch (DuplicateKeyException ex) {
             throw new ApiException(409, "PROJECT_CODE_TAKEN", "项目短码已被占用",
                     Map.of("code", code));
@@ -132,6 +174,9 @@ public class ProjectService {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("code", code);
         detail.put("name", request.name().trim());
+        detail.put("groupId", placement.groupId());
+        detail.put("line", placement.line());
+        detail.put("vendorId", placement.vendorId());
         audit.record("PROJECT_CREATE", "project", id, detail);
         return get(id);
     }
@@ -150,10 +195,27 @@ public class ProjectService {
             throw new ApiException(400, "INVALID_STATUS", "status 只能是 ACTIVE / ARCHIVED",
                     Map.of("allowed", List.copyOf(STATUSES)));
         }
-        db.update("UPDATE project SET name = ?, owner_user_id = ?, status = ?, updated_by = ?"
-                + " WHERE id = ? AND tenant_id = ?", name, owner, status, scope.userId(), id,
+        // 未传的字段沿用现值：校验必须看「改完之后的项目」而不是请求里那几个字段，
+        // 否则「只改名字」的更新会把已有的 VENDOR 项目判成缺厂商。
+        Long groupId = request == null || request.groupId() == null
+                ? current.groupId() : request.groupId();
+        String line = request == null || request.line() == null || request.line().isBlank()
+                ? current.line() : request.line();
+        Long vendorId = request == null || request.vendorId() == null
+                ? current.vendorId() : request.vendorId();
+        Placement placement = placement(scope.tenantId(), groupId, line, vendorId);
+        LocalDate startDate = request == null || request.startDate() == null
+                ? current.startDate() : request.startDate();
+        LocalDate endDate = request == null || request.endDate() == null
+                ? current.endDate() : request.endDate();
+        requireDateRange(startDate, endDate);
+        db.update("UPDATE project SET name = ?, owner_user_id = ?, status = ?, group_id = ?,"
+                + " `line` = ?, vendor_id = ?, start_date = ?, end_date = ?, updated_by = ?"
+                + " WHERE id = ? AND tenant_id = ?", name, owner, status, placement.groupId(),
+                placement.line(), placement.vendorId(), startDate, endDate, scope.userId(), id,
                 scope.tenantId());
-        audit.record("PROJECT_UPDATE", "project", id, Map.of("name", name, "status", status));
+        audit.record("PROJECT_UPDATE", "project", id,
+                Map.of("name", name, "status", status, "line", placement.line()));
         return get(id);
     }
 
@@ -269,7 +331,16 @@ public class ProjectService {
                 .map(row -> SysDb.asNullableLong(row[0]));
     }
 
+    /**
+     * 所有「读项目」的 SQL 共用这一段列清单：字段顺序一变就是 {@link #toView} 的下标错位，
+     * 而错位在类型兼容时不会报错（Long 与 Long 互换），只在页面上显示成别人的名字。
+     */
+    private static final String VIEW_COLUMNS = "SELECT p.id, p.code, p.name, p.domain_id,"
+            + " p.owner_user_id, p.status, p.created_at, p.group_id, g.code, g.name, p.`line`,"
+            + " p.vendor_id, v.name, p.start_date, p.end_date";
+
     private static ProjectViews.ProjectView toView(Object[] row) {
+        String line = SysDb.asString(row[10]);
         return new ProjectViews.ProjectView(
                 SysDb.asLong(row[0]),
                 SysDb.asString(row[1]),
@@ -277,7 +348,77 @@ public class ProjectService {
                 SysDb.asNullableLong(row[3]),
                 SysDb.asNullableLong(row[4]),
                 SysDb.asString(row[5]),
-                toTime(row[6]));
+                toTime(row[6]),
+                SysDb.asNullableLong(row[7]),
+                SysDb.asString(row[8]),
+                SysDb.asString(row[9]),
+                line == null || line.isBlank() ? "SELF" : line,
+                SysDb.asNullableLong(row[11]),
+                SysDb.asString(row[12]),
+                toDate(row[13]),
+                toDate(row[14]));
+    }
+
+    /** 项目组 / 项目线 / 外协厂商的「生效值」：create 与 update 共用同一套规则。 */
+    private record Placement(Long groupId, String line, Long vendorId) {
+    }
+
+    /**
+     * 解析并校验三件套：组存在、线合法、VENDOR 必带启用厂商。
+     *
+     * <p>SELF 时 vendorId 一律置 NULL 而不是报错——「自研项目顺手填了厂商」是前端表单的常态，
+     * 拒掉它会让用户被迫理解一个与他无关的字段。</p>
+     */
+    private Placement placement(long tenantId, Long groupId, String line, Long vendorId) {
+        Long group = groupId == null ? null : requireGroup(tenantId, groupId);
+        String normalized = line == null || line.isBlank()
+                ? "SELF" : line.trim().toUpperCase(Locale.ROOT);
+        if (!"SELF".equals(normalized) && !"VENDOR".equals(normalized)) {
+            throw new ApiException(400, "INVALID_LINE", "line 只能是 SELF / VENDOR",
+                    Map.of("allowed", List.of("SELF", "VENDOR")));
+        }
+        if (!"VENDOR".equals(normalized)) {
+            return new Placement(group, "SELF", null);
+        }
+        if (vendorId == null) {
+            throw new ApiException(400, "VENDOR_REQUIRED", "line=VENDOR 时必须指定厂商",
+                    Map.of("line", "VENDOR"));
+        }
+        return new Placement(group, "VENDOR", requireVendor(tenantId, vendorId));
+    }
+
+    private long requireGroup(long tenantId, long groupId) {
+        Optional<Object[]> row = db.row("SELECT id FROM project_group WHERE id = ? AND tenant_id = ?",
+                groupId, tenantId);
+        if (row.isEmpty()) {
+            throw new ApiException(400, "GROUP_NOT_FOUND", "项目组不存在",
+                    Map.of("groupId", groupId));
+        }
+        return SysDb.asLong(row.get()[0]);
+    }
+
+    private long requireVendor(long tenantId, long vendorId) {
+        Optional<Object[]> row = db.row("SELECT id FROM sys_vendor WHERE id = ? AND tenant_id = ?"
+                + " AND status = 'ACTIVE'", vendorId, tenantId);
+        if (row.isEmpty()) {
+            throw new ApiException(400, "VENDOR_NOT_FOUND", "厂商不存在或已停用",
+                    Map.of("vendorId", vendorId));
+        }
+        return SysDb.asLong(row.get()[0]);
+    }
+
+    private static void requireDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new ApiException(400, "INVALID_DATE_RANGE", "startDate 不能晚于 endDate",
+                    Map.of("startDate", startDate.toString(), "endDate", endDate.toString()));
+        }
+    }
+
+    private static LocalDate toDate(Object value) {
+        return value instanceof LocalDate date ? date
+                : value instanceof java.sql.Date sqlDate ? sqlDate.toLocalDate()
+                : value instanceof java.sql.Timestamp stamp ? stamp.toLocalDateTime().toLocalDate()
+                : null;
     }
 
     private static ProjectViews.MemberView toMember(Object[] row) {

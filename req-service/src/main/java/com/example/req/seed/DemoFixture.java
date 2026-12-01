@@ -35,9 +35,22 @@ public final class DemoFixture {
     public static final String RELEASE_CODE = "DEMO-REL-1";
     public static final String SPRINT_NAME = "演示迭代-1";
     public static final String PLAN_NAME = "演示回归计划";
-    /** r41：PDR 评审演示项目组（设计 §9）。 */
-    public static final String PROJECT_CODE = "DEMO-PROJ-1";
-    public static final String PROJECT_NAME = "供应链平台";
+    /**
+     * r49 四级项目模型的演示主项目：订单中台（契约 §7）。
+     *
+     * <p>{@code PROJECT_CODE}/{@code PROJECT_NAME} 是从 r41 PDR 夹具沿用的「主项目」名，
+     * 值改成了 PRJ-ORD —— 演示里只留一套项目标识，避免「PDR 项目」和「业务项目」各存一份。</p>
+     */
+    public static final String PROJECT_CODE = "PRJ-ORD";
+    public static final String PROJECT_NAME = "订单中台";
+    public static final String PROJECT_ORD = "PRJ-ORD";
+    public static final String PROJECT_INV = "PRJ-INV";
+    public static final String PROJECT_VEN_A = "PRJ-VEN-A";
+    public static final String GROUP_SUPPLY = "PG-SUPPLY";
+    public static final String GROUP_DIGITAL = "PG-DIGITAL";
+    public static final String PRODUCT_TRADE = "PRD-TRADE";
+    public static final String PRODUCT_STOCK = "PRD-STOCK";
+    public static final String PRODUCT_PORTAL = "PRD-PORTAL";
 
     /**
      * r32 演示交付：演示链要跑到 PUBLISHED，RD 的 MR 与实际人天是发布会话准入的第 4/5 项。
@@ -76,7 +89,18 @@ public final class DemoFixture {
     public static final long PDR_REVIEW_COUNT = 1;
     public static final long PDR_OPINION_COUNT = 6;
     public static final long PDR_ATTACHMENT_COUNT = 2;
-    public static final long PROJECT_MEMBER_COUNT = 5;
+    /**
+     * r49：项目名册 12 行 = ORD 7（po1/pm/dev1/dev2/qa1/biz1/vendor1）+ INV 2（pm/dev2）
+     * + VEN-A 3（vpm1/dev1/vendor1）。{@code /projects/mine} 的期望值（dev1=2、vpm1=1、biz1=1）
+     * 全部由这张名册派生，改动名册必须同步这里，否则 reset 的自检会先红。
+     */
+    public static final long PROJECT_MEMBER_COUNT = 12;
+    /** r49：2 项目组 / 3 产品 / 8 模块 / 3 项目 / 4 条 project_product（契约 §7、§8 S8-1）。 */
+    public static final long GROUP_COUNT = 2;
+    public static final long PRODUCT_COUNT = 3;
+    public static final long MODULE_COUNT = 8;
+    public static final long PROJECT_COUNT = 3;
+    public static final long PROJECT_PRODUCT_COUNT = 4;
     public static final long PO1_VISIBLE = 9;
     public static final long VENDOR_A_VISIBLE = 3;
     public static final long VENDOR_B_VISIBLE = 0;
@@ -285,7 +309,13 @@ public final class DemoFixture {
             TableReset.purge("pdr_review_opinion"),
             TableReset.purge("pdr_review"),
             TableReset.purge("project_member"),
+            // r49：项目×产品关系随项目走；产品/模块/项目组是平台主数据，同样按本租户整表重放，
+            // 顺序放在 project 之后（关系 → 项目 → 产品 → 模块 → 项目组），没有 FK 也不会留孤儿。
+            TableReset.purge("project_product"),
             TableReset.purge("project"),
+            TableReset.purge("module"),
+            TableReset.purge("product"),
+            TableReset.purge("project_group"),
             TableReset.purge("task"),
             TableReset.purge("sprint"),
             TableReset.purge("attachment"),
@@ -430,6 +460,11 @@ public final class DemoFixture {
     public static final int R_PLAN_END = 14;
     public static final int R_IN_RELEASE = 15;
 
+    /** r49：需求行末尾追加的三列（项目/产品/模块），由 {@link #PLACEMENTS} 解析成 id。 */
+    public static final int R_PROJECT_ID = 16;
+    public static final int R_PRODUCT_ID = 17;
+    public static final int R_MODULE_ID = 18;
+
     /**
      * code, type, parentCode, domain, org, reporter, owner, vendor, title, priority, status,
      * estimateDays, startOffset, endOffset, inRelease。
@@ -517,9 +552,162 @@ public final class DemoFixture {
                     Integer.valueOf(spec[11]),
                     today.plusDays(Integer.parseInt(spec[12])),
                     today.plusDays(Integer.parseInt(spec[13])),
-                    "1".equals(spec[14])});
+                    "1".equals(spec[14]),
+                    // r49：需求落到「项目 / 产品 / 模块」三元组（契约 §7）。空串 = 不挂，
+                    // 历史行（V25 之前的真实数据）就是这种形态；演示数据里 13 条全部有归属。
+                    refOrNull(refs, "project:", placement(spec[0])[1]),
+                    refOrNull(refs, "product:", placement(spec[0])[2]),
+                    refOrNull(refs, "module:", placement(spec[0])[3])});
         }
         return rows;
+    }
+
+    /**
+     * r49 演示主数据：项目组 / 产品 / 模块 / 项目 / 项目×产品（契约 §7）。
+     *
+     * <p>行形状与需求表同样的约定：数组里只写 code，id 由 {@code DemoResetService} 插入时回填到
+     * {@code refs}（{@code project:PRJ-ORD} 这类键）。这样夹具里没有第二个 id 来源，重置两次
+     * 也不会因为自增 id 变了而对不上。</p>
+     */
+    private static final String[][] GROUPS = {
+            {"PG-SUPPLY", "供应链平台组", "采购与库存两条自研线"},
+            {"PG-DIGITAL", "数字化组", "对外门户与数字化产品"},
+    };
+
+    /** code, name, note。3 个产品，PRD-STOCK 同时挂在 ORD 与 INV（契约 §8 S2-1）。 */
+    private static final String[][] PRODUCTS = {
+            {"PRD-TRADE", "交易中心", "下单、结算、对账"},
+            {"PRD-STOCK", "库存中心", "入库、出库、盘点"},
+            {"PRD-PORTAL", "供应商门户", "供应商侧登录与订单查询"},
+    };
+
+    /** productCode, code, name, sortNo。8 个模块，产品必须存在（模块必挂产品）。 */
+    private static final String[][] MODULES = {
+            {"PRD-TRADE", "MOD-TRADE-ORDER", "下单", "1"},
+            {"PRD-TRADE", "MOD-TRADE-SETTLE", "结算", "2"},
+            {"PRD-TRADE", "MOD-TRADE-RECON", "对账", "3"},
+            {"PRD-STOCK", "MOD-STOCK-IN", "入库", "1"},
+            {"PRD-STOCK", "MOD-STOCK-OUT", "出库", "2"},
+            {"PRD-STOCK", "MOD-STOCK-COUNT", "盘点", "3"},
+            {"PRD-PORTAL", "MOD-PORTAL-LOGIN", "登录", "1"},
+            {"PRD-PORTAL", "MOD-PORTAL-ORDER", "订单查询", "2"},
+    };
+
+    /** code, name, groupCode, line(SELF|VENDOR), vendorCode（空串 = 自研）, startOffset, endOffset。 */
+    private static final String[][] PROJECTS = {
+            {"PRJ-ORD", "订单中台", "PG-SUPPLY", "SELF", "", "-30", "60"},
+            {"PRJ-INV", "库存优化", "PG-SUPPLY", "SELF", "", "-20", "45"},
+            {"PRJ-VEN-A", "供应商门户", "PG-DIGITAL", "VENDOR", "VEN-A", "-10", "30"},
+    };
+
+    /** projectCode, productCode：ORD→TRADE+STOCK、INV→STOCK、VEN-A→PORTAL（4 条）。 */
+    private static final String[][] PROJECT_PRODUCTS = {
+            {"PRJ-ORD", "PRD-TRADE"},
+            {"PRJ-ORD", "PRD-STOCK"},
+            {"PRJ-INV", "PRD-STOCK"},
+            {"PRJ-VEN-A", "PRD-PORTAL"},
+    };
+
+    /**
+     * projectCode, username, roleInProject。
+     *
+     * <p>名册是「谁在项目里」的唯一事实，也是 {@code /projects/mine} 与项目级隔离的输入。
+     * 三组人刻意错开：dev1 在 ORD+VEN-A、vpm1 只在 VEN-A、biz1 只在 ORD —— 契约 §8 S6-1
+     * 断言的三条计数直接由这三行决定。</p>
+     */
+    private static final String[][] PROJECT_MEMBERS = {
+            {"PRJ-ORD", "po1", "PO"}, {"PRJ-ORD", "pm", "PM"}, {"PRJ-ORD", "dev1", "DEV"},
+            {"PRJ-ORD", "dev2", "DEV"}, {"PRJ-ORD", "qa1", "QA"}, {"PRJ-ORD", "biz1", "SME"},
+            {"PRJ-ORD", "vendor1", "SME"},
+            {"PRJ-INV", "pm", "PM"}, {"PRJ-INV", "dev2", "DEV"},
+            {"PRJ-VEN-A", "vpm1", "PM"}, {"PRJ-VEN-A", "dev1", "DEV"},
+            {"PRJ-VEN-A", "vendor1", "SME"},
+    };
+
+    /**
+     * requirementCode, projectCode, productCode, moduleCode。
+     *
+     * <p>11 条归 PRJ-ORD、2 条（R-09/R-10）归 PRJ-VEN-A，合计 13 条且每条都有产品与模块
+     * （契约 §7/§8 S8-1）。R-11 留在 ORD：它虽然是 VEN-A 承接的，但属于内部对账链路，
+     * 归 ORD 后 vendor1 仍能在 ORD 里看到它（vendor1 是 ORD 成员），厂商可见数保持 3。</p>
+     */
+    private static final String[][] PLACEMENTS = {
+            {"DEMO-R-01", "PRJ-ORD", "PRD-TRADE", "MOD-TRADE-ORDER"},
+            {"DEMO-R-02", "PRJ-ORD", "PRD-TRADE", "MOD-TRADE-SETTLE"},
+            {"DEMO-R-03", "PRJ-ORD", "PRD-TRADE", "MOD-TRADE-SETTLE"},
+            {"DEMO-R-04", "PRJ-ORD", "PRD-TRADE", "MOD-TRADE-SETTLE"},
+            {"DEMO-R-05", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-COUNT"},
+            {"DEMO-R-06", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-COUNT"},
+            {"DEMO-R-07", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-IN"},
+            {"DEMO-R-08", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-IN"},
+            {"DEMO-R-09", "PRJ-VEN-A", "PRD-PORTAL", "MOD-PORTAL-ORDER"},
+            {"DEMO-R-10", "PRJ-VEN-A", "PRD-PORTAL", "MOD-PORTAL-ORDER"},
+            {"DEMO-R-11", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-OUT"},
+            {"DEMO-R-12", "PRJ-ORD", "PRD-STOCK", "MOD-STOCK-COUNT"},
+            {"DEMO-R-13", "PRJ-ORD", "PRD-TRADE", "MOD-TRADE-RECON"},
+    };
+
+    public static List<Object[]> groupRows() {
+        List<Object[]> rows = new ArrayList<>(GROUPS.length);
+        for (String[] spec : GROUPS) {
+            rows.add(new Object[]{spec[0], spec[1], spec[2]});
+        }
+        return rows;
+    }
+
+    public static List<Object[]> productRows() {
+        List<Object[]> rows = new ArrayList<>(PRODUCTS.length);
+        for (String[] spec : PRODUCTS) {
+            rows.add(new Object[]{spec[0], spec[1], spec[2]});
+        }
+        return rows;
+    }
+
+    public static List<Object[]> moduleRows() {
+        List<Object[]> rows = new ArrayList<>(MODULES.length);
+        for (String[] spec : MODULES) {
+            rows.add(new Object[]{spec[0], spec[1], spec[2], Integer.valueOf(spec[3])});
+        }
+        return rows;
+    }
+
+    public static List<Object[]> projectRows() {
+        List<Object[]> rows = new ArrayList<>(PROJECTS.length);
+        for (String[] spec : PROJECTS) {
+            rows.add(new Object[]{spec[0], spec[1], spec[2], spec[3], spec[4],
+                    Integer.valueOf(spec[5]), Integer.valueOf(spec[6])});
+        }
+        return rows;
+    }
+
+    public static List<Object[]> projectProductRows() {
+        List<Object[]> rows = new ArrayList<>(PROJECT_PRODUCTS.length);
+        for (String[] spec : PROJECT_PRODUCTS) {
+            rows.add(new Object[]{spec[0], spec[1]});
+        }
+        return rows;
+    }
+
+    public static List<Object[]> projectMemberRows() {
+        List<Object[]> rows = new ArrayList<>(PROJECT_MEMBERS.length);
+        for (String[] spec : PROJECT_MEMBERS) {
+            rows.add(new Object[]{spec[0], spec[1], spec[2]});
+        }
+        return rows;
+    }
+
+    /** 需求 → {requirementCode, projectCode, productCode, moduleCode}；未登记的需求返回全空。 */
+    private static String[] placement(String requirementCode) {
+        for (String[] spec : PLACEMENTS) {
+            if (spec[0].equals(requirementCode)) {
+                return spec;
+            }
+        }
+        return new String[]{requirementCode, "", "", ""};
+    }
+
+    private static Long refOrNull(Map<String, Long> refs, String prefix, String code) {
+        return code == null || code.isEmpty() ? null : refs.get(prefix + code);
     }
 
     /** 跟单夹具：需求 code, 账号, 备注（空串 = 不写备注）。 */

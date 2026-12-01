@@ -109,6 +109,18 @@ public class RequirementService {
      */
     private RequirementFollowQuery followQuery;
 
+    /*
+     * 四级项目模型（r49）。三个端口全部 setter 注入，理由同 pdrReview/followQuery：既有十参
+     * 「单测构造」不该为一次主数据校验再加三个参数。未注入时（纯需求语义单测）校验整体放行，
+     * 生产容器里三者恒在。
+     *
+     * projectCatalog 提供 R4/R5 两条判定，projectScope 提供「当前项目头 + 我参与的项目集合」，
+     * projectRefs 提供项目/产品/模块三对展示名的同源填充。
+     */
+    private com.example.req.project.ProjectCatalogService projectCatalog;
+    private com.example.req.project.ProjectScope projectScope;
+    private com.example.req.project.RequirementProjectRefQuery projectRefs;
+
 
 
     /** 十参构造：保留给既有单测（不装配评估门与标签端口时门/estimate/tags 均不生效）。 */
@@ -169,6 +181,21 @@ public class RequirementService {
         this.followQuery = followQuery;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectCatalog(com.example.req.project.ProjectCatalogService projectCatalog) {
+        this.projectCatalog = projectCatalog;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectScope(com.example.req.project.ProjectScope projectScope) {
+        this.projectScope = projectScope;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectRefs(com.example.req.project.RequirementProjectRefQuery projectRefs) {
+        this.projectRefs = projectRefs;
+    }
+
     private PdrReviewService pdrGate() {
         return pdrReview;
     }
@@ -193,6 +220,9 @@ public class RequirementService {
             applyRule(RequirementRules.checkParentCombination(type, null));
         }
         requireProjectWritable(cmd.projectId());
+        // R4/R5（设计 §5）：产品必须已由项目启用、模块必须属于该产品。放在写库之前，
+        // 与 projectId 的可写校验同一条错误链——先 404 项目，再 400 产品/模块。
+        requirePlacement(cmd.projectId(), cmd.productId(), cmd.moduleId());
 
         RequirementEntity entity = new RequirementEntity();
         entity.setTenantId(scope.tenantId());
@@ -204,6 +234,8 @@ public class RequirementService {
         entity.setStatus(stateMachine.initialStatus(type));
         entity.setParentId(parent == null ? null : parent.getId());
         entity.setProjectId(cmd.projectId());
+        entity.setProductId(cmd.productId());
+        entity.setModuleId(cmd.moduleId());
         entity.setDomainId(firstDomain(cmd.domainIds()));
         entity.setOriginOrgId(originOrgId(scope));
         entity.setReporterId(scope.userId());
@@ -254,6 +286,15 @@ public class RequirementService {
         Long projectToAttach = req.projectId != null
                 && !Objects.equals(req.projectId, entity.getProjectId())
                 ? req.projectId : null;
+        // 产品/模块同属「挂载补丁」，不在 11 字段矩阵里（V25 新列、无变更单语义）。
+        Long productToAttach = req.productId != null
+                && !Objects.equals(req.productId, entity.getProductId())
+                ? req.productId : null;
+        Long moduleToAttach = req.moduleId != null
+                && !Objects.equals(req.moduleId, entity.getModuleId())
+                ? req.moduleId : null;
+        boolean placementPatch = projectToAttach != null || productToAttach != null
+                || moduleToAttach != null;
         // 真正的 before 必须在 applyXxx 之前取：applyDaysChange 会直接写 entity.estimateDays，
         // 放在后面取快照会把「新值」当成旧值，FIELD_CHANGE 就永远不产生。
         Map<String, Object> before = auditSnapshot(entity,
@@ -269,13 +310,12 @@ public class RequirementService {
         //    「版本已锁定，不能再调整需求」是版本侧的错误码，字段侧的 CHANGE_REQUIRED 只是它
         //    的下游——先报后者会让锁后篡改看起来像「填个变更单就能改」。空 patch（重复保存）
         //    不触发，避免锁定版本的无人操作把读者挡在 409 上。
-        if (!changed.isEmpty() || RequirementEditGuard.carriesActualDays(req)
-                || projectToAttach != null) {
+        if (!changed.isEmpty() || RequirementEditGuard.carriesActualDays(req) || placementPatch) {
             requireReleaseUnlocked(entity);
         }
 
         if (changed.isEmpty()) {
-            if (!RequirementEditGuard.carriesActualDays(req) && projectToAttach == null) {
+            if (!RequirementEditGuard.carriesActualDays(req) && !placementPatch) {
                 // 全部同值：200 / 零写库 / 零审计。「保存」按钮重复提交不该刷新 updatedAt。
                 return toView(entity, null);
             }
@@ -308,9 +348,19 @@ public class RequirementService {
         // 否则 requirement.release_id 变了、release_requirement 没变，版本侧看不到它。
         applyReleaseChange(entity, req.extra(), scope.userId());
 
-        if (projectToAttach != null) {
-            requireProjectWritable(projectToAttach);
-            entity.setProjectId(projectToAttach);
+        if (placementPatch) {
+            if (projectToAttach != null) {
+                requireProjectWritable(projectToAttach);
+                entity.setProjectId(projectToAttach);
+            }
+            // 校验用的是「补丁生效后」的三元组：只改产品时项目取现值，只改项目时产品/模块取现值。
+            // 换项目后旧产品可能不被新项目启用（R4）、换产品后旧模块可能不属于新产品（R5），
+            // 这两种情况都要报 400 而不是把不一致的组合悄悄落库。
+            Long targetProduct = productToAttach != null ? productToAttach : entity.getProductId();
+            Long targetModule = moduleToAttach != null ? moduleToAttach : entity.getModuleId();
+            requirePlacement(entity.getProjectId(), targetProduct, targetModule);
+            entity.setProductId(targetProduct);
+            entity.setModuleId(targetModule);
         }
 
         entity.setUpdatedBy(scope.userId());
@@ -1079,6 +1129,11 @@ public class RequirementService {
                     Objects.requireNonNullElse(entity.getAssigneeVendorId(), 0L)));
             throw RequirementErrors.outOfScope("需求", id);
         }
+        // 项目级隔离（r49，设计 §5 R2）：不在「当前项目头 / 我参与的活跃项目集合」里的需求，
+        // 与不存在同形（404），不泄漏「这条存在但你没权看」。
+        if (projectScope != null) {
+            projectScope.requireRowVisible(entity.getProjectId());
+        }
         return entity;
     }
 
@@ -1141,6 +1196,35 @@ public class RequirementService {
                         == com.example.platform.contract.PermissionMatrix.Access.DENY) {
             throw new ApiException(403, RequirementErrors.FORBIDDEN,
                     "无权把需求挂到该项目（需要 PDR 发起权限）", Map.of("projectId", projectId));
+        }
+    }
+
+    /**
+     * 需求挂载校验（r49，设计 §5 R4/R5）。
+     *
+     * <p>三条判定都返回 400 而不是 404：项目/产品/模块本身可能是调用方可见的，错的是「组合」。
+     * 产品为空但挂了模块也直接 400 MODULE_MISMATCH——模块不能挂在一个空产品下，
+     * 否则 R5 的空洞就是「先挂模块、后补产品」绕过检查。</p>
+     */
+    private void requirePlacement(Long projectId, Long productId, Long moduleId) {
+        if (productId == null && moduleId == null) {
+            return;
+        }
+        if (moduleId != null && productId == null) {
+            throw RequirementErrors.moduleMismatch(moduleId, null, null);
+        }
+        if (projectCatalog == null) {
+            return;                                  // 十参单测构造：无主数据端口
+        }
+        if (productId == null) {
+            return;
+        }
+        if (projectId == null) {
+            throw RequirementErrors.productNotInProject(null, productId);
+        }
+        projectCatalog.requireProductInProject(projectId, productId);
+        if (moduleId != null) {
+            projectCatalog.requireModuleMatchesProduct(moduleId, productId);
         }
     }
 
@@ -1373,6 +1457,11 @@ public class RequirementService {
                     .map(RequirementEntity::getCode).orElse(null);
         }
         RequirementFollowQuery.Stats follow = followStats(entity.getId());
+        // 三对 id+名字与四个出口同源（设计 §4）：这里只请求一次，不按字段回查——
+        // 详情与创建/更新响应都走本方法，展示口径与列表的批量版必然一致。
+        com.example.req.project.RequirementProjectRefQuery.Ref ref = projectRefs == null
+                ? com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY
+                : projectRefs.of(entity.getProjectId(), entity.getProductId(), entity.getModuleId());
         return new View(entity.getId(), entity.getCode(), entity.getType(), entity.getStatus(),
                 entity.getPriority(), entity.getTitle(), entity.getDescription(), parentId, parentCode,
                 entity.getDomainId(), entity.getOriginOrgId(), entity.getOwnerUserId(),
@@ -1388,7 +1477,11 @@ public class RequirementService {
                         RequirementRules.decomposeGate(entity.getType(), entity.getStatus()),
                         entity.getStatus()),
                 follow.followCount(), follow.followedByMe(),
-                entity.getCloseReason(), entity.getMergedIntoId(), tagsOf(entity.getId()));
+                entity.getCloseReason(), entity.getMergedIntoId(),
+                ref.projectCode(), ref.projectName(),
+                entity.getProductId(), ref.productName(),
+                entity.getModuleId(), ref.moduleName(),
+                tagsOf(entity.getId()));
     }
 
     /**

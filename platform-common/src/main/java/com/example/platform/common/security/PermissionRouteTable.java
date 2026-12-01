@@ -195,6 +195,32 @@ public final class PermissionRouteTable {
         // 项目组：读名单是评审人选人的前置能力（评审页/需求池可见即可），写名册归「发起评审」的
         // 那批人（产品经理/域负责人/PMO）。设计 §5.1 写的 org:manage 会让产品经理连自己项目的
         // 成员都加不了，评审人选人随即断链——这里的收口见交付说明的偏差条。
+        // r49 项目主数据（项目组/产品/模块）与「项目×产品」「我参与的项目」。
+        // 读：req.pool 是登录即可见的页面（不绑定任何功能码），与契约 §4「登录可见」一致——
+        // 需求表单要选产品/模块，凡是能提报需求的人都得读得到。写：project.action.manage，
+        // 只有 PLATFORM_ADMIN / PMO 持有（DEV/QA/VENDOR_PM 在 RbacSeeder 里显式 DENY）。
+        // 这些规则必须插在下面 `^/projects.*$` 兜底之前：PUT /projects/{id}/products 若落到
+        // 兜底就会被误判成「发起 PDR 评审」。
+        rules.add(rule("GET", "^/project-groups$", page("req.pool")));
+        rules.add(rule("POST", "^/project-groups$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("PUT", "^/project-groups/\\d+$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("GET", "^/products$", page("req.pool")));
+        rules.add(rule("POST", "^/products$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("PUT", "^/products/\\d+$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("GET", "^/products/\\d+/modules$", page("req.pool")));
+        rules.add(rule("POST", "^/modules$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("PUT", "^/modules/\\d+$",
+                action("admin.projects", "project.action.manage")));
+        rules.add(rule("GET", "^/projects/mine$", page("req.pool")));
+        rules.add(rule("GET", "^/projects/\\d+/products$", page("pdr.review", "req.pool")));
+        rules.add(rule("PUT", "^/projects/\\d+/products$",
+                action("admin.projects", "project.action.manage")));
+
         rules.add(rule("GET", "^/projects.*$", page("pdr.review", "req.pool")));
         rules.add(rule(null, "^/projects.*$",
                 action("pdr.review", "req.action.pdr_review_start")));

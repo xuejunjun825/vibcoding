@@ -58,7 +58,7 @@ class RbacSeedEquivalenceTest {
      * that notices before the seeded rows do.
      */
     @Test
-    void vendorPmCarriesFourteenRealActionOverrides() {
+    void vendorPmCarriesFifteenRealActionOverrides() {
         // r24 的 11 条是「派生会放行、所以必须显式拒绝」；r40 新增的 2 条变更动作当前派生就是
         // DENY（VENDOR_PM 没有 req:split/req:deliver），显式列出是防功能码表以后扩码时静默放行。
         // r48 的 release.action.baseline 派生是 ALLOW（VENDOR_PM 有 release:plan），属于第一类：
@@ -75,6 +75,8 @@ class RbacSeedEquivalenceTest {
         Set<String> expected = new java.util.LinkedHashSet<>(derivedAllow);
         expected.add("req.action.change_request");
         expected.add("req.action.change_apply");
+        // r49：项目主数据维护。VENDOR_PM 没有 project:manage，派生本就 DENY；显式列出同样是防扩码。
+        expected.add("project.action.manage");
         assertEquals(Set.copyOf(expected), RbacSeeder.actionDenyOverrides("VENDOR_PM"));
         for (String code : expected) {
             ActionRegistry.ActionDef action = ActionRegistry.actions().stream()
@@ -100,7 +102,9 @@ class RbacSeedEquivalenceTest {
 
         // r48：DEV 是第三个带 override 的角色。它的 release:plan 是 RESTRICTED，而 RESTRICTED 在
         // ACTION 层是放行的（只收窄 DataScope），所以「非 PMO 不能重拍基线」必须落成显式 DENY。
-        assertEquals(Set.of("release.action.baseline"),
+        // r49：DEV 同时被显式拒绝 project.action.manage（派生本就 DENY——DEV 没有 project:manage，
+        // 显式列出与 VENDOR_PM 同理，防功能码表以后扩码时静默放行）。
+        assertEquals(Set.of("release.action.baseline", "project.action.manage"),
                 RbacSeeder.actionDenyOverrides("DEV"));
         ActionRegistry.ActionDef baseline = ActionRegistry.actions().stream()
                 .filter(candidate -> candidate.code().equals("release.action.baseline"))
@@ -124,7 +128,7 @@ class RbacSeedEquivalenceTest {
                 .filter(action -> RbacSeeder.actionAccessFor("VENDOR_PM", action) == Access.ALLOW)
                 .count();
         assertEquals(9L, allowed,
-                "VENDOR_PM keeps 9 actions (84 − 14 overrides − 61 derived DENY; r48 denies release.action.baseline)");
+                "VENDOR_PM keeps 9 actions (85 − 15 overrides − 61 derived DENY; r49 denies project.action.manage)");
     }
 
     /** A page that binds no function code is not narrowed by the function layer. */
@@ -152,8 +156,8 @@ class RbacSeedEquivalenceTest {
 
     @Test
     void totalRowsAreTwoThousandAndTwo() {
-        assertEquals(2013L, rowCount(),
-                "11 roles × (61 functions + 38 pages + 84 actions) seeded rows per tenant");
+        assertEquals(2046L, rowCount(),
+                "11 roles × (62 functions + 39 pages + 85 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {

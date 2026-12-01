@@ -34,7 +34,7 @@ public class RequirementPoolQuery {
             r.estimate_days AS estimate_days, r.actual_days AS actual_days, r.mr_url AS mr_url,
             r.expected_delivery_date AS expected_delivery_date, r.plan_start_date AS plan_start_date,
             r.plan_end_date AS plan_end_date, r.closed_at AS closed_at, r.updated_at AS updated_at,
-            r.project_id AS project_id
+            r.project_id AS project_id, r.product_id AS product_id, r.module_id AS module_id
             """;
 
     private final ScopedJdbc jdbc;
@@ -52,6 +52,17 @@ public class RequirementPoolQuery {
      */
     private RequirementFollowQuery followQuery;
 
+    /**
+     * 项目级隔离（r49）：把「当前项目头 / 我参与的活跃项目集合」翻译成一句 AND 谓词。
+     *
+     * <p>setter 注入：四参构造被既有单测直接 new；未注入时（纯 SQL 单测）不加项目条件，
+     * 与 r48 行为一致。生产容器里恒在。</p>
+     */
+    private com.example.req.project.ProjectScope projectScope;
+
+    /** 三对展示名的批量端口（r49）：整页一次 join，禁止按行补查。 */
+    private com.example.req.project.RequirementProjectRefQuery projectRefs;
+
     public RequirementPoolQuery(ScopedJdbc jdbc, RequirementStateMachine stateMachine,
                                 RequirementService requirementService,
                                 RequirementTagQuery tagQuery) {
@@ -64,6 +75,16 @@ public class RequirementPoolQuery {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFollowQuery(RequirementFollowQuery followQuery) {
         this.followQuery = followQuery;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectScope(com.example.req.project.ProjectScope projectScope) {
+        this.projectScope = projectScope;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectRefs(com.example.req.project.RequirementProjectRefQuery projectRefs) {
+        this.projectRefs = projectRefs;
     }
 
     public Page<View> page(PoolFilter filter) {
@@ -87,12 +108,14 @@ public class RequirementPoolQuery {
         Map<Long, List<String>> actions = actionsByRow(rows);
         Map<Long, List<RequirementViews.TagView>> tags = tagsByRow(rows);
         Map<Long, RequirementFollowQuery.Stats> follows = followsByRow(rows);
+        Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refs = refsByRow(rows);
         List<View> items = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = Rows.toLong(Rows.object(row, "id"));
             items.add(toView(row, rollups.get(id), actions.getOrDefault(id, List.of()),
                     tags.getOrDefault(id, List.of()),
-                    follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY)));
+                    follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY),
+                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
         }
         return new Page<>(items, total, filter.page(), filter.size());
     }
@@ -106,7 +129,8 @@ public class RequirementPoolQuery {
             PoolFilter slice = new PoolFilter(filter.type(), filter.keyword(), filter.parentId(),
                     filter.releaseId(), filter.ownerId(), filter.priority(), filter.status(),
                     filter.domainId(), filter.vendorId(), filter.orgId(), filter.dateFrom(),
-                    filter.dateTo(), filter.view(), filter.overdue(), pageNo, size);
+                    filter.dateTo(), filter.view(), filter.overdue(), pageNo, size,
+                    filter.projectId(), filter.productId(), filter.moduleId());
             Page<View> page = page(slice);
             out.addAll(page.items());
             if (page.items().size() < size || out.size() >= page.total()) {
@@ -140,12 +164,14 @@ public class RequirementPoolQuery {
         Map<Long, List<String>> actions = actionsByRow(rows);
         Map<Long, List<RequirementViews.TagView>> tags = tagsByRow(rows);
         Map<Long, RequirementFollowQuery.Stats> follows = followsByRow(rows);
+        Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refs = refsByRow(rows);
         List<View> items = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = Rows.toLong(Rows.object(row, "id"));
             items.add(toView(row, null, actions.getOrDefault(id, List.of()),
                     tags.getOrDefault(id, List.of()),
-                    follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY)));
+                    follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY),
+                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
         }
         return items;
     }
@@ -207,7 +233,7 @@ public class RequirementPoolQuery {
     }
 
     private String where() {
-        return """
+        String sql = """
                 1 = 1
                 AND /*scope:r*/
                 AND (:type IS NULL OR r.type = :type)
@@ -226,7 +252,18 @@ public class RequirementPoolQuery {
                 AND (:dateTo IS NULL OR r.updated_at < :dateTo)
                 AND (:overdue = FALSE OR (r.closed_at IS NULL AND r.plan_end_date IS NOT NULL
                      AND r.plan_end_date < CURDATE()))
+                AND (:projectId IS NULL OR r.project_id = :projectId)
+                AND (:productId IS NULL OR r.product_id = :productId)
+                AND (:moduleId IS NULL OR r.module_id = :moduleId)
                 """;
+        // 项目级隔离（r49）接在最后：与上面所有条件 AND，替换不了任何一个。
+        // 管理者得到「:__projRestricted = FALSE」恒真；非管理者得到
+        // 「未挂项目 OR 我参与的活跃项目」——空集合时只剩未挂项目的行。
+        return sql + projectPredicate();
+    }
+
+    private String projectPredicate() {
+        return projectScope == null ? "" : " AND " + projectScope.predicate("r");
     }
 
     private Map<String, Object> params(PoolFilter filter) {
@@ -244,7 +281,33 @@ public class RequirementPoolQuery {
         params.put("dateFrom", filter.dateFrom());
         params.put("dateTo", filter.dateTo() == null ? null : filter.dateTo().plusDays(1));
         params.put("overdue", Boolean.TRUE.equals(filter.overdue()));
+        params.put("projectId", filter.projectId());
+        params.put("productId", filter.productId());
+        params.put("moduleId", filter.moduleId());
+        if (projectScope != null) {
+            projectScope.bind(projectScope.filter(), params);
+        }
         return params;
+    }
+
+    /**
+     * 整页项目/产品/模块展示名一次取回（r49）：一条 SQL + 一次 IN，避免每行三次回查。
+     *
+     * <p>与详情共用 {@link com.example.req.project.RequirementProjectRefQuery}，四个出口
+     * （列表/详情/导出/版本详情）名字口径不可能分叉。</p>
+     */
+    private Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refsByRow(List<Map<String, Object>> rows) {
+        if (projectRefs == null || rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Long id = Rows.toLong(Rows.object(row, "id"));
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return projectRefs.forRequirements(ids);
     }
 
     /** 整页标签一次取回（r39）：键为需求 id，值为空时前端不渲染标签行。 */
@@ -275,7 +338,8 @@ public class RequirementPoolQuery {
     }
 
     View toView(Map<String, Object> row, Rollup rollup, List<String> allowedActions,
-                List<RequirementViews.TagView> tags, RequirementFollowQuery.Stats follow) {
+                List<RequirementViews.TagView> tags, RequirementFollowQuery.Stats follow,
+                com.example.req.project.RequirementProjectRefQuery.Ref ref) {
         Long id = Rows.toLong(Rows.object(row, "id"));
         String type = Rows.str(row, "type");
         String status = Rows.str(row, "status");
@@ -300,6 +364,9 @@ public class RequirementPoolQuery {
                 Rows.toLong(Rows.object(row, "project_id")), null,
                 follow.followCount(), follow.followedByMe(),
                 Rows.str(row, "close_reason"), Rows.toLong(Rows.object(row, "merged_into_id")),
+                ref.projectCode(), ref.projectName(),
+                Rows.toLong(Rows.object(row, "product_id")), ref.productName(),
+                Rows.toLong(Rows.object(row, "module_id")), ref.moduleName(),
                 tags);
     }
 }
