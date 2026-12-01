@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中船物资「项目管理软件需求」对标分析</title>
+<title>GAP-ANALYSIS-zhongchuan</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -128,7 +128,8 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 <tbody>
 <tr>
 <td><strong>A</strong></td>
-<td><strong>没有自定义字段体系</strong></td>
+<td><del>没有自定义字段体系</del>
+<strong>已交付（R50，2026-12-01）</strong></td>
 <td>需求 §8「表单自定义必填项/增加字段」、软件其他
 §2「各表单字段可自定义」、软件其他 §3「表单字段均可作为查询条件」、发布
 §4「审批表单字段自定义」、需求 §9「用自定义字段区分两个团队同模块」</td>
@@ -137,7 +138,8 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 </tr>
 <tr>
 <td><strong>B</strong></td>
-<td><strong>没有「项目集 → 项目」层级，项目也不是权限边界</strong></td>
+<td><del>没有「项目集 → 项目」层级</del>
+<strong>已交付（R49，2026-12-01）</strong></td>
 <td>项目 §1 两层层级、§3「非项目成员不可见项目内数据」、§5
 项目集汇总、§7 项目周报</td>
 <td>现在只有平铺 <code>sys_project</code> +
@@ -161,6 +163,13 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 </tr>
 </tbody>
 </table>
+<p><strong>本轮之后的进度（2026-12-01）</strong>：A 已由 R50
+交付（<code>custom_field_def</code>/<code>custom_field_value</code>、6
+bizType × 7
+valueType、项目级覆盖、列表/详情/导出/筛选四处同源、<code>make custom-field-verify</code>
+46 条）；B 已由 R49 交付（项目组→项目→产品/模块 +
+<code>X-Project-Id</code> 项目级隔离）。剩余 C（复盘）与
+D（发布单据化）。</p>
 <p>另外三块中等缺口：<strong>迭代</strong>（需求↔︎迭代直接关联、燃尽图、资源日历与冲突）、<strong>需求池查询</strong>（任意字段组合、按项目组看模块）、<strong>测试遗留缺陷登记措施</strong>。</p>
 <h2 id="2-逐条对照">2. 逐条对照</h2>
 <h3 id="21-工作台--看板总览8-条">2.1 工作台 / 看板总览（8 条）</h3>

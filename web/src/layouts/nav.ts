@@ -354,6 +354,15 @@ export const NAV_GROUPS: NavGroup[] = [
         pageCode: 'admin.projects',
       },
       {
+        // r50：租户自定义字段（页面码 admin.custom-fields，写操作 action custom_field.manage）
+        label: '自定义字段',
+        to: '/admin/custom-fields',
+        icon: 'matrix',
+        routeName: 'admin-custom-fields',
+        functionCode: 'org:manage',
+        pageCode: 'admin.custom-fields',
+      },
+      {
         label: '权限总览',
         to: '/admin/permissions',
         icon: 'list',

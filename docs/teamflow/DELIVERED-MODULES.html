@@ -82,6 +82,11 @@ id="toc-19-需求基线锁定冻结--差异--重拍r48">19. 需求基线：锁�
 <li><a href="#18-需求池运营相似--我也需要--合并重复r47"
 id="toc-18-需求池运营相似--我也需要--合并重复r47">18. 需求池运营：相似 /
 我也需要 / 合并重复（r47）</a></li>
+<li><a href="#20-项目组--项目--产品--模块-四级主数据与项目级隔离r49"
+id="toc-20-项目组--项目--产品--模块-四级主数据与项目级隔离r49">20.
+项目组 / 项目 / 产品 / 模块 四级主数据与项目级隔离（r49）</a></li>
+<li><a href="#21-自定义字段体系r50" id="toc-21-自定义字段体系r50">21.
+自定义字段体系（r50）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1068,6 +1073,180 @@ DENY）</td>
 <td>需求 12→<strong>13</strong>（新增 <code>DEMO-R-13</code>）、账号
 14→<strong>15</strong>（新增 <code>biz2</code>）、<code>DEMO-R-02</code>
 预置 6 条跟单</td>
+</tr>
+</tbody>
+</table>
+<h2 id="20-项目组--项目--产品--模块-四级主数据与项目级隔离r49">20.
+项目组 / 项目 / 产品 / 模块 四级主数据与项目级隔离（r49）</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据</td>
+<td><code>V25__project_product_module.sql</code>：新表
+<code>project_group</code> / <code>product</code> / <code>module</code>
+/ <code>project_product</code>（PK
+<code>(project_id, product_id)</code>）；<code>project</code>
++<code>group_id</code>/<code>vendor_id</code>/`line(SELF</td>
+</tr>
+<tr>
+<td>结构</td>
+<td>项目组 → 项目 → （项目 × 产品 多对多）→
+模块；<strong>产品跨项目共享</strong>（业务方拍板），模块挂在产品下；<code>module</code>
+唯一键 <code>uk_module_name(product_id, name)</code></td>
+</tr>
+<tr>
+<td>隔离</td>
+<td><code>ProjectHeaderInterceptor</code>（<code>config/WebConfig.java:47-49</code>）读
+<code>X-Project-Id</code>；<code>ProjectScope</code>
+三档：带头→只该项目、管理者不受限、否则「我参与的活跃项目」；SQL 叠加
+<code>project_id IS NULL OR project_id IN (:__projIds)</code>（空集合写
+<code>0L</code> 防 <code>IN ()</code>）；R1 列表不可见 / R2 详情 404 /
+R3 管理者全见 / R4 产品须在项目启用 / R5 模块属产品 / R6 越权头 403 / R7
+与既有 domain·vendor·org 过滤 AND 叠加</td>
+</tr>
+<tr>
+<td>接口</td>
+<td><code>GET/POST /project-groups</code>、<code>GET/POST /products</code>、<code>GET/POST /modules</code>、<code>GET /projects/mine</code>、<code>GET/POST/PUT /projects</code>、<code>PUT /projects/{id}/products</code>、<code>GET/POST/DELETE /projects/{id}/members</code>；<code>CreateProject</code>/<code>UpdateProject</code>
+支持 <code>groupId/line/vendorId/startDate/endDate</code></td>
+</tr>
+<tr>
+<td>权限</td>
+<td>新功能码 <code>project:manage</code>（页 <code>admin.projects</code>
+"项目与产品"，PLATFORM_ADMIN+PMO）；新动作
+<code>project.action.manage</code>（其余角色 DENY，DEV/QA/VENDOR_PM 显式
+DENY）；计数：页 <strong>39</strong>、功能码 <strong>62</strong>、动作
+<strong>85</strong>、每角色 <strong>186</strong>、授权
+<strong>2046</strong>（62+39+85）、ACTION 格
+<strong>935</strong>、FUNCTION 格 <strong>682</strong></td>
+</tr>
+<tr>
+<td>需求字段</td>
+<td>列表/详情/<code>export.csv</code>/版本详情
+<code>requirements[]</code> 四处同源返回 7
+个字段（projectId/Code/Name、productId/Name、moduleId/Name）</td>
+</tr>
+<tr>
+<td>门禁</td>
+<td><code>make project-model-verify</code> →
+<code>scripts/project-model-verify.sh</code> <strong>36 条</strong>（S1
+主数据 CRUD / S2 多对多 / S3 四处同源 / S4 筛选真值 / S5 项目隔离 / S6
+mine 与成员 / S7 厂商叠加 + 跨租户 / S8 演示口径 + 负向自检 +
+teardown），3 条负向自检 + 3 个端到端变异（成员集合 +1、不存在
+id、去掉隔离头）均可变红</td>
+</tr>
+<tr>
+<td>单测</td>
+<td><code>mvn -pl req-service -am test</code> →
+<strong>521</strong>（新增 <code>ProjectCatalogServiceTest</code> 14 /
+<code>ProjectScopeTest</code> 9 / <code>ProjectServiceTest</code>
+17）</td>
+</tr>
+<tr>
+<td>遗留</td>
+<td><code>sprint/task/defect/release</code> 尚无 <code>project_id</code>
+列（对它们只做成员校验、不追加 SQL
+过滤，下一轮补列）；<code>/products</code> 返回数组而
+<code>/project-groups</code> 返回 Page（分页语义不一致）；成员端点缺
+<code>@PreAuthorize</code> 致 403 detail 误导；演示项目 id 每次 reset
+漂移（按 code 现查）；<code>startDate/endDate</code> 的 PUT 语义
+null=不改，暂不支持清空</td>
+</tr>
+<tr>
+<td>执行方式</td>
+<td>TeamFlow 宿主 <code>subagents</code> 注册表仍为空 → 离线 Agent
+Teams（<code>be-proj</code> + <code>qa-proj</code> + Lead
+集成），全部门禁与验收保留</td>
+</tr>
+</tbody>
+</table>
+<h2 id="21-自定义字段体系r50">21. 自定义字段体系（r50）</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据</td>
+<td><code>V26__custom_field.sql</code>：<code>custom_field_def</code>（<code>uk_cfd_code (tenant_id,biz_type,scope_key,code)</code>，<code>scope_key</code>
+为生成列 <code>IFNULL(scope_project_id,0)</code>；另有
+<code>uk_cfd_project_code</code>、<code>idx_cfd_effective</code>、<code>idx_cfd_project</code>）+
+<code>custom_field_value</code>（TEXT/TEXTAREA/USER→<code>value_text</code>、NUMBER→<code>value_number</code>、DATE→<code>value_date</code>、SELECT→<code>value_text</code>、MULTI_SELECT→<code>value_json</code>）；Flyway
+最高 <strong>26</strong></td>
+</tr>
+<tr>
+<td>能力</td>
+<td>6 种
+bizType（REQUIREMENT/DEFECT/TASK/TEST_CASE/RELEASE/DEPLOY_ORDER）× 7 种
+valueType（TEXT/TEXTAREA/NUMBER/DATE/SELECT/MULTI_SELECT/USER）；项目级定义覆盖租户级；<code>required</code>
+在对象进入审批/提交时校验</td>
+</tr>
+<tr>
+<td>接口</td>
+<td><code>GET/POST /api/req/admin/custom-fields</code>、<code>PUT/DELETE /api/req/admin/custom-fields/{id}</code>、<code>GET /custom-fields/effective?bizType&amp;projectId</code>、<code>GET/PUT /custom-fields/values?bizType&amp;bizId</code></td>
+</tr>
+<tr>
+<td>校验</td>
+<td>R1
+定义合法性（<code>INVALID_BIZ_TYPE</code>/<code>INVALID_FIELD_TYPE</code>/<code>INVALID_OPTIONS</code>/<code>INVALID_FIELD_CODE</code>/<code>DUPLICATE_FIELD_CODE</code>/<code>IMMUTABLE_FIELD_PROPERTY</code>）、R3
+必填（<code>FIELD_REQUIRED</code>）、R4
+类型（<code>FIELD_TYPE_MISMATCH</code>/<code>FIELD_OPTION_INVALID</code>/<code>FIELD_USER_NOT_FOUND</code>）、R6
+项目覆盖、R7 隔离（404 不泄露存在性）</td>
+</tr>
+<tr>
+<td>同源</td>
+<td>列表 <code>customFields</code> 批量一次查（无
+N+1）、详情、<code>export.csv</code> 末尾列、版本详情；筛选
+<code>cf_&lt;code&gt;</code> / <code>__in</code> / <code>__gte</code> /
+<code>__lte</code> 走 SQL 真值而非内存过滤</td>
+</tr>
+<tr>
+<td>权限与计数</td>
+<td>复用功能码 <code>org:manage</code>；新页
+<code>admin.custom-fields</code>（"自定义字段"）；新动作
+<code>customfield.action.manage</code>（PLATFORM_ADMIN+PMO
+ALLOW，DEV/QA/VENDOR_PM 显式 DENY）。计数：页
+<strong>40</strong>、功能码 <strong>62</strong>、动作
+<strong>86</strong>、每角色 <strong>188</strong>、授权
+<strong>2068</strong>（62+40+86）、ACTION 格 <strong>946</strong>、MENU
+格 <strong>440</strong>、FUNCTION 682</td>
+</tr>
+<tr>
+<td>门禁</td>
+<td><code>make custom-field-verify</code> →
+<code>scripts/custom-field-verify.sh</code> <strong>46 条</strong>（S1
+定义 / S2 生效集 / S3 写读与全量替换 / S4 详情·列表·导出同源 + 批量查询
+/ S5 筛选真值 / S6 必填拦截 / S7 隔离与权限 / S8
+自检与回退），<code>--static-only</code> 17 条自检，teardown 双口径残留
+0（含一次性 t2 租户）</td>
+</tr>
+<tr>
+<td>单测</td>
+<td><code>mvn -pl req-service -am test</code> →
+<strong>598</strong>（新增 <code>CustomFieldRulesTest</code> 313 行 /
+<code>CustomFieldFiltersTest</code> 231 /
+<code>CustomFieldServiceTest</code> 484）</td>
+</tr>
+<tr>
+<td>演示数据</td>
+<td>REQUIREMENT 3 字段（cost_center / impact_systems / go_live_window）+
+DEFECT <code>root_cause_type</code> + RELEASE
+<code>release_train</code>，共 4–5 条定义、15+
+条值；<strong>演示字段一律非必填</strong>（必填会拦所有脚本创建的演示/夹具需求，必填语义由门禁自建定义证明）</td>
+</tr>
+<tr>
+<td>执行方式</td>
+<td>TeamFlow 宿主 <code>subagents</code> 注册表仍为空 → 离线 Agent
+Teams（<code>be-cf</code> + <code>qa-cf</code> + <code>fe-cf</code> +
+Lead 集成），全部门禁与验收保留</td>
 </tr>
 </tbody>
 </table>

@@ -75,6 +75,16 @@ public final class RequirementViews {
                        String projectCode, String projectName,
                        Long productId, String productName,
                        Long moduleId, String moduleName,
+                       /*
+                        * r50 自定义字段：{@code {code: value}}，按生效字段的 sortNo 排列。
+                        *
+                        * 四个出口（列表/详情/导出/GET /custom-fields/values）必须逐字一致（契约 §5 R8），
+                        * 所以值统一由 CustomFieldQuery.valuesByBizIds 批量取、同一个 decode 产出；
+                        * 列表一次 IN 查询，禁止逐行回查（100 行 = 100 次往返）。
+                        *
+                        * 没有字段的租户/对象得到空 Map 而不是 null：前端与导出都不必分支。
+                        */
+                       Map<String, Object> customFields,
                        /* tags 必须是最后一个参数：lint L22 静态锁住「构造器签名以必填 List<TagView> tags 收尾」，
                         * tags 一旦被默认成空表或改成可选，详情就会静默丢标签（r39 Q-1 的原始缺陷）。 */
                        List<TagView> tags) {

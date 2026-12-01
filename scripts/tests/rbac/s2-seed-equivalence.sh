@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # s2-seed-equivalence.sh — 种子逐格等价（TECHNICAL §3.3、AC-3）
 #
-# 等式（每租户 2046 行）：
+# 等式（每租户 2068 行）：
 #   FUNCTION = PermissionMatrix.accessFor(role, function)         671 行，原样复制
-#   MENU     = max(page.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW   429 行
+#   MENU     = max(page.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW   440 行
 #   ACTION   = max(action.functionCodes 上的 FUNCTION 行)，空 ⇒ ALLOW 924 行
 #            —— 例外：r24 的 11 条角色×动作显式 DENY 覆盖（只此一处，见第 3 段）
-# 只要 429 + 935 个格子逐格等于这个推导，升级前后的能力就等价：
+# 只要 440 + 946 个格子逐格等于这个推导，升级前后的能力就等价：
 # 旧前端 canAny(功能码) == 新判定「页面非 DENY」，旧按钮判据 == 新动作档位。
 #
 # 期望值不是手抄：由 sys_menu/sys_action 的 function_codes ∪ sys_role_permission 的 FUNCTION 行
@@ -86,26 +86,36 @@ OVERRIDE_CODES="SELECT 'release.action.create' AS code
 # 命中表：(role_id, action_code) ——从 sys_role 取 VENDOR_PM 的 id，码本身不查 sys_action，
 # 这样「码写错」会让命中数 < 11（下面第 3.3 段），而不是静默地比对成功。
 OVERRIDE_JOIN="LEFT JOIN (
-            SELECT r.id AS role_id, o.code AS subject
+            SELECT r.id AS role_id, o.code AS subject, 'DENY' AS access
               FROM sys_role r
               JOIN (${OVERRIDE_CODES}) o
              WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'VENDOR_PM'
             UNION ALL
             -- r47：域负责人持有 req:review 是为了评审，不该连带获得「合并别人的需求」
-            SELECT r.id AS role_id, 'req.action.merge_duplicate' AS subject
+            SELECT r.id AS role_id, 'req.action.merge_duplicate' AS subject, 'DENY' AS access
               FROM sys_role r
              WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'SUB_BUSINESS_LEADER'
             UNION ALL
             -- r48：研发对「冻结基线」显式 DENY（S6-3：dev 重拍必须 403）
-            SELECT r.id AS role_id, 'release.action.baseline' AS subject
+            SELECT r.id AS role_id, 'release.action.baseline' AS subject, 'DENY' AS access
               FROM sys_role r
              WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'DEV'
+            UNION ALL
+            -- r50：PMO 管理自定义字段（页面 + 动作都显式 ALLOW；PMO 只有 org:manage，
+            -- 而该页/动作绑的就是 org:manage，按 max 推导会是 DENY）
+            SELECT r.id AS role_id, 'admin.custom-fields' AS subject, 'ALLOW' AS access
+              FROM sys_role r
+             WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PMO'
+            UNION ALL
+            SELECT r.id AS role_id, 'customfield.action.manage' AS subject, 'ALLOW' AS access
+              FROM sys_role r
+             WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PMO'
           ) ov ON ov.role_id = m.role_id AND ov.subject = m.subject_code"
 
 log "${SEGMENT}：种子逐格等价（tenant=${T1_TENANT} id=${TENANT_ID}）"
 
 # ---------------------------------------------------------------- 1. 行数与覆盖
-check_eq "t1 授权行总数 = 2046，且每个角色 186 行" "11 186" \
+check_eq "t1 授权行总数 = 2068，且每个角色 188 行" "11 188" \
     "$(one "SELECT CONCAT(COUNT(DISTINCT role_id), ' ', MAX(c)) FROM (
              SELECT role_id, COUNT(*) AS c FROM sys_role_permission
               WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x")" \
@@ -140,16 +150,18 @@ MENU_BAD="$(one "${EXPAND_PAGES}
         SELECT COUNT(*) FROM sys_role_permission m
           LEFT JOIN expect e
             ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
+          ${OVERRIDE_JOIN}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'
-           AND m.access <> COALESCE(e.access, 'ALLOW')")"
-check_eq "MENU 429 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
+           AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN ov.access
+                                ELSE COALESCE(e.access, 'ALLOW') END")"
+check_eq "MENU 440 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
     "页面档位必须由功能码推导（空 ⇒ ALLOW）：升级后旧 canAny 语义不能变"
 
 MENU_COMPARED="$(one "${EXPAND_PAGES}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'")"
-check_eq "MENU 实际比对了 374 格（429 − 55 空格），不是空跑" 374 "${MENU_COMPARED}" \
+check_eq "MENU 实际比对了 385 格（440 − 55 空格），不是空跑" 385 "${MENU_COMPARED}" \
     "比对数不足说明推导没跑：门禁会假绿"
 
 # ---------------------------------------------------------------- 3. ACTION 逐格
@@ -159,17 +171,17 @@ ACTION_BAD="$(one "${EXPAND_ACTIONS}
             ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
           ${OVERRIDE_JOIN}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
-           AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN 'DENY'
+           AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN ov.access
                                 ELSE COALESCE(e.access, 'ALLOW') END")"
-check_eq "ACTION 935 格逐格 == max(所需功能码)（15 条覆盖例外 ⇒ DENY），不符 = 0" 0 "${ACTION_BAD}" \
+check_eq "ACTION 946 格逐格 == max(所需功能码)（15 条覆盖例外 ⇒ DENY），不符 = 0" 0 "${ACTION_BAD}" \
     "动作档位是按钮判据：一格格错就会出现「按钮亮着、点下去 403」（r17 的类）"
 
 ACTION_COMPARED="$(one "${EXPAND_ACTIONS}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'")"
-check_eq "ACTION 实际比对了 935 格（全量，无空跑）" 935 "${ACTION_COMPARED}" \
-    "85 个动作都有功能码，必须整格比对"
+check_eq "ACTION 实际比对了 946 格（全量，无空跑）" 946 "${ACTION_COMPARED}" \
+    "86 个动作都有功能码，必须整格比对"
 
 # 3.3 覆盖例外本身也要被证明：11 条必须条条命中库里的行。命中数不足说明码写错（或角色不存在），
 # 此时 ACTION_BAD 仍可能全绿——因为错的那行根本没人跟它比。
@@ -213,7 +225,7 @@ CANON_SQL="SELECT CONCAT(r.code, '|', p.subject_type, '|', p.subject_code, '|', 
             ORDER BY BINARY l"
 # group_concat_max_len 默认 1024，1980 行规范化文本约 79KB：不抬到 1MB，MySQL 侧只会算前 1024
 # 字节的哈希，与 bash 侧的全量哈希必然不等（假红），也失去「整表一行不差」的意义。
-SQL_HASH="$(db_q "SET SESSION group_concat_max_len = 1048576;
+SQL_HASH="$(db_q "SET SESSION group_concat_max_len = 1048676;
         SELECT SHA2(GROUP_CONCAT(l ORDER BY BINARY l SEPARATOR '\n'), 256) FROM (${CANON_SQL}) x")"
 SQL_HASH="$(printf '%s' "${SQL_HASH}" | head -n1)"
 # 口径是「行之间用 '\n' 连接」，最后一行不带换行（Java 侧 String.join("\n") 也是如此）；
@@ -239,4 +251,4 @@ if (( PASS != TOTAL )); then
 fi
 report_counts
 printf '  \033[1;30mCANONICAL_HASH=%s\033[0m\n' "${SQL_HASH}"
-ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（429+935 格逐格等价，含 11 条覆盖例外）"
+ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（440+946 格逐格等价，含 11 条覆盖例外）"

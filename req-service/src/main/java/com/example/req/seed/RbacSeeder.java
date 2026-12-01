@@ -71,6 +71,37 @@ public class RbacSeeder {
      * 角色），只在功能码层派生会把它放行；而「谁能应用变更」是需求内容的写权限，厂商不能自己
      * 批准自己的变更。这里必须在预置层显式 DENY，路由表的动作规则才有意义。</p>
      */
+    /**
+     * 角色 × 动作的显式 ALLOW 覆盖（r50 起）：与 DENY 覆盖对称，专门解决
+     * 「动作挂的功能码在这个角色上是 DENY，但契约要求这个动作放行」的情况。
+     *
+     * <p>r50 的具体来由：{@code customfield.action.manage} 按契约挂 {@code org:manage}，
+     * 而 {@code org:manage} 在矩阵里只由 PLATFORM_ADMIN（catch-all）持有；契约同时要求 PMO 也能
+     * 维护自定义字段。两条路里选了这一条：
+     * <ul>
+     *   <li>把 {@code org:manage} 加给 PMO —— 会顺带点亮组织/用户/角色/厂商四张管理页和
+     *       11 个写动作，等于让 PMO 变成平台管理员，明显超出「维护自定义字段」；</li>
+     *   <li>矩阵不新增功能码（契约 §10 明确不做），只在动作层给 PMO 开口子 —— 影响面恰好是
+     *       这一格。</li>
+     * </ul>
+     * 因此这里只放一条：PMO × {@code customfield.action.manage} → ALLOW。</p>
+     */
+    private static final Map<String, Set<String>> ACTION_ALLOW_OVERRIDES = Map.of(
+            "PMO", Set.of("customfield.action.manage"));
+
+    /**
+     * 角色 × 菜单页的显式 ALLOW 覆盖（r50 起）：与 ACTION 的 ALLOW 覆盖配对使用，缺一不可。
+     *
+     * <p>{@code PermissionService} 的三层判定里 <b>MENU 在 ACTION 之前</b>，且页面级 DENY 会
+     * 「既藏入口也拒调用」——只给 PMO 动作放行、页面仍 DENY 的话，那个 ALLOW 永远走不到，
+     * 属于「配了但不生效」的死配置。所以 {@code admin.custom-fields} 这一页必须同时开口子。</p>
+     *
+     * <p>影响面：只有 PMO 看到这一个设置页；PMO 不会因此看到组织/用户/角色/厂商四张页（那四张
+     * 仍按 {@code org:manage} 派生为 DENY）。</p>
+     */
+    private static final Map<String, Set<String>> MENU_ALLOW_OVERRIDES = Map.of(
+            "PMO", Set.of("admin.custom-fields"));
+
     private static final Map<String, Set<String>> ACTION_DENY_OVERRIDES = Map.of(
             // r47 重复合并：req:review 的 ALLOW 集是 PLATFORM_ADMIN / PMO / PRODUCT /
             // SUB_BUSINESS_LEADER，而契约 §3.3 的准入只有前三个。域负责人持有 req:review 是为了
@@ -83,8 +114,9 @@ public class RbacSeeder {
             // r49：project:manage 只给 PLATFORM_ADMIN + PMO。审批链外的人即使将来被授予某个
             // 「读主数据」的功能码，也不该顺带拿到写主数据的能力，所以研发/测试/厂商三条
             // 显式 DENY 固化在覆盖表里，而不是只依赖矩阵默认 DENY。
-            "DEV", Set.of("release.action.baseline", "project.action.manage"),
-            "QA", Set.of("project.action.manage"),
+            "DEV", Set.of("release.action.baseline", "project.action.manage",
+                    "customfield.action.manage"),
+            "QA", Set.of("project.action.manage", "customfield.action.manage"),
             "VENDOR_PM", Set.of(
                     "release.action.create", "release.action.update",
                     "release.action.approve", "release.action.close",
@@ -94,7 +126,7 @@ public class RbacSeeder {
                     "sprint.action.create", "sprint.action.close",
                     "test.action.case_edit",
                     "req.action.change_request", "req.action.change_apply",
-                    "project.action.manage"));
+                    "project.action.manage", "customfield.action.manage"));
 
     private final SysDb db;
 
@@ -162,7 +194,39 @@ public class RbacSeeder {
                         high_risk = incoming.high_risk, sort_no = incoming.sort_no""");
             db.update(sql.toString(), params.toArray());
         }
-        log.info("rbac seed: registries upserted ({} pages, {} actions)", pages.size(), actions.size());
+        // 注册表是唯一真相：改名/下线后旧码必须从库里消失，否则 sys_action 会持续变多、
+        // s1「库 = ActionRegistry」和授权格逐格断言都会红（r50 把动作码从 custom_field.* 改为 customfield.* 时踩到）。
+        int prunedActions = pruneMissing("ACTION", actions.stream().map(ActionRegistry.ActionDef::code).toList());
+        int prunedMenus = pruneMissing("MENU", pages.stream().map(MenuRegistry.MenuPage::code).toList());
+        log.info("rbac seed: registries upserted ({} pages, {} actions), pruned {} action(s) / {} menu(s)",
+                pages.size(), actions.size(), prunedActions, prunedMenus);
+    }
+
+    /**
+     * 删除注册表里已不存在的码（连同授权行），返回删除行数。
+     *
+     * <p>只删「代码里没有的」，不碰现役码；授权行随之清掉，避免 {@code sys_role_permission} 留下指向不存在码的孤儿。</p>
+     */
+    private int pruneMissing(String subjectType, List<String> codes) {
+        int removed = 0;
+        for (int from = 0; from < codes.size(); from += CHUNK) {
+            int to = Math.min(from + CHUNK, codes.size());
+            String placeholders = String.join(", ", java.util.Collections.nCopies(to - from, "?"));
+            List<Object> params = new ArrayList<>(to - from);
+            params.add(subjectType);
+            params.addAll(codes.subList(from, to));
+            removed += db.update(
+                    "DELETE FROM sys_role_permission WHERE subject_type = ? AND subject_code NOT IN ("
+                            + placeholders + ")", params.toArray());
+        }
+        String table = "ACTION".equals(subjectType) ? "sys_action" : "sys_menu";
+        for (int from = 0; from < codes.size(); from += CHUNK) {
+            int to = Math.min(from + CHUNK, codes.size());
+            String placeholders = String.join(", ", java.util.Collections.nCopies(to - from, "?"));
+            db.update("DELETE FROM " + table + " WHERE code NOT IN (" + placeholders + ")",
+                    codes.subList(from, to).toArray());
+        }
+        return removed;
     }
 
     /**
@@ -216,8 +280,7 @@ public class RbacSeeder {
                     PermissionMatrix.accessFor(roleCode, function).name()));
         }
         for (MenuRegistry.MenuPage page : MenuRegistry.pages()) {
-            rows.add(new Row(MENU, page.code(),
-                    PermissionMatrix.accessForAny(roleCode, page.functionCodes()).name()));
+            rows.add(new Row(MENU, page.code(), menuAccessFor(roleCode, page).name()));
         }
         for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
             rows.add(new Row(ACTION, action.code(), actionAccessFor(roleCode, action).name()));
@@ -233,15 +296,43 @@ public class RbacSeeder {
      */
     public static PermissionMatrix.Access actionAccessFor(
             String roleCode, ActionRegistry.ActionDef action) {
+        if (ACTION_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(action.code())) {
+            return PermissionMatrix.Access.ALLOW;
+        }
         if (ACTION_DENY_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(action.code())) {
             return PermissionMatrix.Access.DENY;
         }
         return PermissionMatrix.accessForAny(roleCode, action.functionCodes());
     }
 
+    /**
+     * 角色 × 菜单页的最终档位：先看显式 ALLOW 覆盖，再回落到 {@code functionCodes} 的 max 派生。
+     *
+     * <p>与 {@link #actionAccessFor} 同一套判据、同一个理由：{@link #preset(String)}、
+     * 种子等价性测试与 {@code s2} 重算必须都走这一处，否则「seeder 认为该 ALLOW、
+     * 门禁按 max 认为该 DENY」的分歧只能在重置后的行数上暴露。</p>
+     */
+    public static PermissionMatrix.Access menuAccessFor(
+            String roleCode, MenuRegistry.MenuPage page) {
+        if (MENU_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(page.code())) {
+            return PermissionMatrix.Access.ALLOW;
+        }
+        return PermissionMatrix.accessForAny(roleCode, page.functionCodes());
+    }
+
+    /** 某角色的显式 MENU ALLOW 覆盖集合（只读，供测试与 s2 对照）。 */
+    public static Set<String> menuAllowOverrides(String roleCode) {
+        return MENU_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of());
+    }
+
     /** 某角色的显式 ACTION 覆盖集合（只读，供测试与 s2 对照，不要让调用方改它）。 */
     public static Set<String> actionDenyOverrides(String roleCode) {
         return ACTION_DENY_OVERRIDES.getOrDefault(roleCode, Set.of());
+    }
+
+    /** 某角色的显式 ACTION ALLOW 覆盖集合（只读，供测试与 s2 对照）。 */
+    public static Set<String> actionAllowOverrides(String roleCode) {
+        return ACTION_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of());
     }
 
     /**

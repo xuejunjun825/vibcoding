@@ -137,6 +137,18 @@ const deliverRoutes: RouteRecordRaw[] = [
         meta: { title: '项目与产品', navKey: 'admin-projects', functionCode: 'project:manage' },
       },
       {
+        // r50：租户自定义字段（页面码 admin.custom-fields，与 nav.ts 同值 → s1 三向比对）
+        path: 'custom-fields',
+        name: 'admin-custom-fields',
+        component: () => import('@/views/admin/AdminCustomFieldsView.vue'),
+        meta: {
+          title: '自定义字段',
+          navKey: 'admin-custom-fields',
+          functionCode: 'org:manage',
+          pageCode: 'admin.custom-fields',
+        },
+      },
+      {
         path: 'permissions',
         name: 'admin-permissions',
         component: () => import('@/views/admin/AdminPermissionsView.vue'),

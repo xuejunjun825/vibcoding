@@ -61,6 +61,8 @@
 - `make dev-up` **可重入**：环境 READY 时重跑 exit 0 + `READY`（阶段 0 识别本项目 PID），不再需要先 `make dev-down`。
 - 回归防线：`make lint`（`scripts/tests/lint.sh`）用 9 条静态/实测断言锁住上述缺陷类（`${VAR}` 插值、公共函数单点、错误提示、文档一致性），`make test` 已包含它。
 
+- 自定义字段体系（r50，2026-12-01）：`custom_field_def` + `custom_field_value`（V26），6 种 bizType（REQUIREMENT/DEFECT/TASK/TEST_CASE/RELEASE/DEPLOY_ORDER）× 7 种 valueType；定义可租户级或项目级，`scope_key = IFNULL(scope_project_id,0)` 进唯一键（否则项目级覆盖租户级会撞 `uk_cfd_code`）；值落列按类型分（TEXT/TEXTAREA/SELECT/USER→`value_text`、NUMBER→`value_number`、DATE→`value_date`、MULTI_SELECT→`value_json`）。接口：`/admin/custom-fields` CRUD、`/custom-fields/effective`、`/custom-fields/values`（全量替换语义：请求体缺省=清空）。同源：列表 `customFields` 批量一次查（无 N+1）、详情、`export.csv` 末尾列、版本详情；筛选 `cf_<code>`/`__in`/`__gte/__lte` 走 SQL。校验码：`INVALID_BIZ_TYPE`/`INVALID_FIELD_TYPE`/`INVALID_OPTIONS`/`INVALID_FIELD_CODE`/`DUPLICATE_FIELD_CODE`/`IMMUTABLE_FIELD_PROPERTY`/`FIELD_REQUIRED`/`FIELD_TYPE_MISMATCH`/`FIELD_OPTION_INVALID`/`FIELD_USER_NOT_FOUND`/`FIELD_DISABLED`/`FIELD_NOT_FOUND`。计数：页 **40**、功能码 **62**、动作 **86**、每角色 **188**、授权 **2068**、ACTION 格 **946**、MENU 格 **440**、Flyway **26**；新动作码是 `customfield.action.manage`（不是 `custom_field.manage`），PMO 的 ALLOW 走 `RbacSeeder` 覆盖而不是改 `PermissionMatrix`（否则连带点亮 4 个管理页）。两条教训：①**演示字段一律非必填**——`required=1` 会拦掉所有脚本创建的演示/夹具需求 submit（`platform-verify`/`negative`/`gate-order` 齐红，报 `FIELD_REQUIRED 必填自定义字段为空：成本中心`），必填语义改由门禁自建定义证明（S3-3/S6）；②自定义字段两张表不带域/厂商/组织列，仓库层用 JPA（方法名带 TenantId）+ `SysDb` 而非 `ScopedJdbc`（SELF 档会 `1 = 0` 让表单整片消失）。门禁 `make custom-field-verify` **46** 条 + `--static-only` 17 条；单测 **598**。遗留：`__ne`/`contains` 操作符未实现（前端已禁用）；USER 值按字符串提交；MULTI_SELECT 默认值用逗号串。
+
 ## 文档位置
 
 - 需求产物：`docs/teamflow/<yyyyMMdd-rN-slug>/`（创建后不可变、不升版）。

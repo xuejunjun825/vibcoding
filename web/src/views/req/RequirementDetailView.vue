@@ -16,6 +16,7 @@ import type {
 } from '@/api/types'
 import type { ChangeType } from '@/api/req'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CustomFieldValuesPanel from '@/components/req/CustomFieldValuesPanel.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import PriorityDot from '@/components/PriorityDot.vue'
 import ScopeChip from '@/components/ScopeChip.vue'
@@ -810,7 +811,6 @@ onMounted(async () => {
           @request-change="onFieldRequestChange"
           @refresh="refreshAll"
         />
-        <ChildrenTab
         <ChildrenTab v-else-if="activeTab === 'children'" :detail="detail" @decompose="decomposeOpen = true" />
         <PdrReviewTab v-else-if="activeTab === 'pdr'" :detail="detail" @refresh="refreshAll" />
         <TasksTab
@@ -856,6 +856,12 @@ onMounted(async () => {
           :fallback-mr-url="detail.delivery?.mrUrl ?? ''"
         />
         <DocumentsTab v-else-if="activeTab === 'documents'" :requirement-id="detail.id" />
+        <CustomFieldValuesPanel
+          v-if="activeTab === 'overview'"
+          biz-type="REQUIREMENT"
+          :biz-id="detail.id"
+          :project-id="detail.projectId ?? null"
+        />
       </section>
 
       <footer v-if="activeTab === 'overview'" class="detail__footer">

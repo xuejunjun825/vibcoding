@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESIGN-CUSTOM-FIELDS</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#r50--自定义字段体系契约"
+id="toc-r50--自定义字段体系契约">R50 · 自定义字段体系（契约）</a>
+<ul>
+<li><a href="#1-一句话目标" id="toc-1-一句话目标">1. 一句话目标</a></li>
+<li><a href="#2-现状取证" id="toc-2-现状取证">2. 现状取证</a></li>
+<li><a href="#3-数据模型迁移-v26" id="toc-3-数据模型迁移-v26">3.
+数据模型（迁移 V26）</a></li>
+<li><a href="#4-接口" id="toc-4-接口">4. 接口</a></li>
+<li><a href="#5-校验规则可直接抄成验收"
+id="toc-5-校验规则可直接抄成验收">5. 校验规则（可直接抄成验收）</a></li>
+<li><a href="#6-权限与计数" id="toc-6-权限与计数">6. 权限与计数</a></li>
+<li><a href="#7-演示数据platform-demo-reset-之后"
+id="toc-7-演示数据platform-demo-reset-之后">7.
+演示数据（<code>platform-demo-reset</code> 之后）</a></li>
+<li><a href="#8-验收s1s8门禁-scriptscustom-field-verifysh-30-条"
+id="toc-8-验收s1s8门禁-scriptscustom-field-verifysh-30-条">8.
+验收（S1–S8，门禁 <code>scripts/custom-field-verify.sh</code> ≥30
+条）</a></li>
+<li><a href="#9-计数与门禁同步清单" id="toc-9-计数与门禁同步清单">9.
+计数与门禁同步清单</a></li>
+<li><a href="#10-本轮不做" id="toc-10-本轮不做">10. 本轮不做</a></li>
+</ul></li>
+</ul></div>
+<h1 id="r50--自定义字段体系契约">R50 · 自定义字段体系（契约）</h1>
+<blockquote>
+<p>本文是 R50 的实现契约（不是
+PRD）。基线：<code>main = fe8457e</code>（R49 合回后）、Flyway 最高
+<strong>26</strong>、页 <strong>40</strong>、功能码
+<strong>62</strong>、动作 <strong>86</strong>、每角色
+<strong>188</strong>、授权 <strong>2068</strong>、需求 13 条、账号 15
+个。
+<strong>实现偏离登记（2026-12-01，实现后回写，代码为准）</strong>：①动作码实际为
+<code>customfield.action.manage</code>（<code>ActionRegistry</code>
+不变式要求 <code>&lt;module&gt;.action.&lt;verb&gt;</code>，与 r49
+<code>project.action.manage</code> 一致）；②<code>uk_cfd_code</code>
+实际为 <code>(tenant_id, biz_type, scope_key, code)</code>，其中
+<code>scope_key</code> 是生成列
+<code>IFNULL(scope_project_id,0)</code>——否则 R6
+的「项目级覆盖租户级」无法成立（无条件 code
+会让第二行撞键）；③<code>SELECT</code> 值落
+<code>value_text</code>；④PMO 的 ALLOW 通过 <code>RbacSeeder</code> 的
+<code>MENU/ACTION_ALLOW_OVERRIDES</code>
+补，<code>PermissionMatrix</code> 未动（避免连带点亮 4
+个管理页）；⑤定义与值两张表无域/厂商/组织列，仓库层用 JPA（方法名带
+TenantId）+ <code>SysDb</code>，不用 <code>ScopedJdbc</code>（SELF 档会
+<code>1 = 0</code> 使表单整片消失）。
+依据：<code>docs/teamflow/GAP-ANALYSIS-zhongchuan.md</code>
+§2/§7（P0-1）——任务文档在 5 处引用自定义字段：需求
+§8「表单自定义必填项/增加字段」、软件其他要求
+§2「各表单字段可自定义」、§3「表单字段均可作为查询条件」、发布
+§4「审批表单字段自定义」、需求
+§9「用自定义字段区分两个团队同模块」。</p>
+</blockquote>
+<h2 id="1-一句话目标">1. 一句话目标</h2>
+<p>管理员可以为业务对象<strong>定义额外字段</strong>（文本/数字/日期/单选/多选/人员），字段带必填与默认值、可按项目启用；业务方在详情里填、在列表里筛、在导出里看到，提交审批时必填项由服务端拦截。</p>
+<h2 id="2-现状取证">2. 现状取证</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>业务对象字段</td>
+<td>全部是<strong>固定列</strong>，<code>requirement</code>/<code>defect</code>/<code>task</code>/<code>test_case</code>/<code>release</code>
+无扩展表</td>
+<td><code>V1__platform_schema.sql</code>、<code>V9__ccode_cteam_ctest_p0.sql</code>
+等</td>
+</tr>
+<tr>
+<td>元数据驱动</td>
+<td>只有字典 <code>sys_dict</code>（固定枚举，不能加字段）</td>
+<td><code>req-service/.../sys/DictionaryController.java</code></td>
+</tr>
+<tr>
+<td>列表筛选</td>
+<td><code>PoolFilter</code>
+只有固定维度（type/status/priority/domain/vendor/project/product/module）</td>
+<td><code>req-service/.../requirement/PoolFilter.java</code></td>
+</tr>
+<tr>
+<td>导出</td>
+<td><code>RequirementExport.writeHeader/writeRows</code> 固定 22 列</td>
+<td><code>req-service/.../requirement/RequirementExport.java:35-57</code></td>
+</tr>
+<tr>
+<td>审批必填</td>
+<td>发布单准入 9 项固定规则，无「业务自定义必填」</td>
+<td><code>req-service/.../deploy/DeployOrderService.java</code></td>
+</tr>
+<tr>
+<td>全仓</td>
+<td><code>grep -rn "custom_field" --include=*.java --include=*.sql</code>
+零命中</td>
+<td>本轮新建</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-数据模型迁移-v26">3. 数据模型（迁移 V26）</h2>
+<h3 id="31-custom_field_def">3.1 <code>custom_field_def</code></h3>
+<table>
+<thead>
+<tr>
+<th>列</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>BIGINT UNSIGNED PK</td>
+<td></td>
+</tr>
+<tr>
+<td>tenant_id</td>
+<td>BIGINT</td>
+<td></td>
+</tr>
+<tr>
+<td>biz_type</td>
+<td>VARCHAR(24)</td>
+<td>白名单：<code>REQUIREMENT/DEFECT/TASK/TEST_CASE/RELEASE/DEPLOY_ORDER</code></td>
+</tr>
+<tr>
+<td>code</td>
+<td>VARCHAR(48)</td>
+<td>租户内同一 biz_type 唯一；形如
+<code>cost_center</code>（小写+下划线），列表筛选用它</td>
+</tr>
+<tr>
+<td>name</td>
+<td>VARCHAR(64)</td>
+<td>显示名</td>
+</tr>
+<tr>
+<td>value_type</td>
+<td>VARCHAR(16)</td>
+<td><code>TEXT/TEXTAREA/NUMBER/DATE/SELECT/MULTI_SELECT/USER</code></td>
+</tr>
+<tr>
+<td>required</td>
+<td>TINYINT(1)</td>
+<td>提交审批时拦截</td>
+</tr>
+<tr>
+<td>default_value</td>
+<td>VARCHAR(512) NULL</td>
+<td>新建对象时预填</td>
+</tr>
+<tr>
+<td>options_json</td>
+<td>JSON NULL</td>
+<td>SELECT/MULTI_SELECT 的选项数组（<code>[{value,label}]</code>）</td>
+</tr>
+<tr>
+<td>scope_project_id</td>
+<td>BIGINT NULL</td>
+<td>NULL=租户级（全部项目）；非空=只有该项目生效</td>
+</tr>
+<tr>
+<td>enabled</td>
+<td>TINYINT(1)</td>
+<td>停用后不可写、历史值仍可读</td>
+</tr>
+<tr>
+<td>sort_no</td>
+<td>INT</td>
+<td>列表/表单顺序</td>
+</tr>
+<tr>
+<td>created_at / updated_at</td>
+<td>DATETIME(3)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>唯一键：<code>uk_cfd_code (tenant_id, biz_type, scope_key, code)</code>（<code>scope_key</code>
+为生成列
+<code>IFNULL(scope_project_id,0)</code>）、<code>uk_cfd_project_code (tenant_id, biz_type, scope_project_id, code)</code>。</p>
+<h3 id="32-custom_field_value">3.2 <code>custom_field_value</code></h3>
+<table>
+<thead>
+<tr>
+<th>列</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>BIGINT UNSIGNED PK</td>
+<td></td>
+</tr>
+<tr>
+<td>tenant_id / field_id / biz_type / biz_id</td>
+<td>BIGINT / BIGINT / VARCHAR(24) / BIGINT</td>
+<td></td>
+</tr>
+<tr>
+<td>value_text</td>
+<td>VARCHAR(1024) NULL</td>
+<td>TEXT/TEXTAREA/USER（存 user id 字符串）</td>
+</tr>
+<tr>
+<td>value_number</td>
+<td>DECIMAL(18,4) NULL</td>
+<td>NUMBER</td>
+</tr>
+<tr>
+<td>value_date</td>
+<td>DATE NULL</td>
+<td>DATE</td>
+</tr>
+<tr>
+<td>value_json</td>
+<td>JSON NULL</td>
+<td>MULTI_SELECT（字符串数组）；<code>SELECT</code> 落
+<code>value_text</code>（实现口径）</td>
+</tr>
+<tr>
+<td>updated_at</td>
+<td>DATETIME(3)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>唯一键
+<code>uk_cfv (tenant_id, biz_type, biz_id, field_id)</code>；索引
+<code>idx_cfv_biz (tenant_id, biz_type, biz_id)</code>、<code>idx_cfv_field (tenant_id, field_id)</code>。
+无 FK（全库无 FK
+约定），删除字段定义时<strong>级联删值</strong>由服务层在同一事务完成。</p>
+<h2 id="4-接口">4. 接口</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/req/admin/custom-fields?bizType=&amp;projectId=&amp;enabled=</code></td>
+<td>定义列表（管理员）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/req/admin/custom-fields</code></td>
+<td>新建（body：bizType/code/name/valueType/required/defaultValue/options/scopeProjectId/sortNo）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/req/admin/custom-fields/{id}</code></td>
+<td>改（name/required/default/options/enabled/sortNo；<code>code</code>/<code>valueType</code>/<code>bizType</code>
+不可改）</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/req/admin/custom-fields/{id}</code></td>
+<td>删除定义并级联删值；有值时返回 200
+<code>{deletedValues:n}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/req/custom-fields/effective?bizType=&amp;projectId=</code></td>
+<td>该对象「当前生效」的字段（租户级 + 项目级合并，项目级同 code
+覆盖租户级）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/req/custom-fields/values?bizType=&amp;bizId=</code></td>
+<td>读某对象的值（<code>{fieldCode: value}</code>，按 sortNo 排序）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/api/req/custom-fields/values?bizType=&amp;bizId=</code></td>
+<td>全量替换该对象的自定义值（body
+<code>{values:{code:value}}</code>，未出现的键=清空）</td>
+</tr>
+</tbody>
+</table>
+<p>列表筛选（<code>GET /api/req/requirements</code>，其它 biz
+后续同法）：<code>cf_&lt;code&gt;=v</code>（EQ）、<code>cf_&lt;code&gt;__in=a,b</code>、<code>cf_&lt;code&gt;__gte</code>/<code>__lte</code>（NUMBER/DATE），与既有筛选条件
+AND 叠加，未知 code → 400 <code>FIELD_NOT_FOUND</code>。</p>
+<h2 id="5-校验规则可直接抄成验收">5. 校验规则（可直接抄成验收）</h2>
+<ul>
+<li><strong>R1 定义合法性</strong>：<code>bizType</code> 不在白名单 →
+400 <code>INVALID_BIZ_TYPE</code>；<code>valueType</code> 非法 → 400
+<code>INVALID_FIELD_TYPE</code>；SELECT/MULTI_SELECT 缺
+<code>options</code> 或选项重复 → 400
+<code>INVALID_OPTIONS</code>；<code>code</code> 不匹配
+<code>^[a-z][a-z0-9_]{1,47}$</code> → 400
+<code>INVALID_FIELD_CODE</code>；同 bizType+scope 下 code 重复 → 409
+<code>DUPLICATE_FIELD_CODE</code>。</li>
+<li><strong>R2
+不可变</strong>：<code>code</code>/<code>valueType</code>/<code>bizType</code>/<code>scopeProjectId</code>
+改 → 400 <code>IMMUTABLE_FIELD_PROPERTY</code>。</li>
+<li><strong>R3 必填</strong>：对象进入审批（发布单
+<code>submit</code>、需求 <code>submit</code>）时按「生效字段
+required=true 且值为空」→ 400 <code>FIELD_REQUIRED</code>，detail 带
+<code>fieldCode</code>。</li>
+<li><strong>R4 类型</strong>：<code>NUMBER</code> 收到非数字 → 400
+<code>FIELD_TYPE_MISMATCH</code>；<code>DATE</code> 非
+<code>YYYY-MM-DD</code> → 同码；<code>SELECT</code> 值不在选项 → 400
+<code>FIELD_OPTION_INVALID</code>；<code>MULTI_SELECT</code>
+同理且去重；<code>USER</code> 必须是同租户存在用户 → 400
+<code>FIELD_USER_NOT_FOUND</code>。</li>
+<li><strong>R5 停用</strong>：<code>enabled=0</code> 的字段写值 → 400
+<code>FIELD_DISABLED</code>；读历史值仍返回（带
+<code>enabled:false</code>）。</li>
+<li><strong>R6
+项目级覆盖</strong>：<code>GET /custom-fields/effective?projectId=X</code>
+返回「租户级 + X 项目级」，同 code 时项目级优先；不带 projectId
+只返回租户级。</li>
+<li><strong>R7 隔离</strong>：值读写走既有数据范围（需求走
+<code>ScopeSql</code> + 项目过滤）；跨租户 404；非管理员改定义 →
+403（动作码
+<code>customfield.action.manage</code>）。注意两套语义并存：<strong>需求详情</strong>对范围外返回
+403
+<code>OUT_OF_SCOPE</code>（历史行为），而<strong>自定义字段值</strong>接口对同一对象返回
+404 <code>NOT_FOUND</code>（不泄露存在性）。</li>
+<li><strong>R8 同源</strong>：列表
+<code>customFields</code>、详情、<code>/custom-fields/values</code>、导出四处的值逐字段相等；导出列顺序
+= 定义 sortNo。</li>
+</ul>
+<h2 id="6-权限与计数">6. 权限与计数</h2>
+<ul>
+<li>复用功能码
+<code>org:manage</code>（不再新增功能码）；<strong>新增页面</strong>
+<code>admin.custom-fields</code>（"自定义字段"）+
+<strong>新增动作</strong>
+<code>customfield.action.manage</code>（PLATFORM_ADMIN + PMO ALLOW，其余
+DENY，DEV/QA/VENDOR_PM 显式 DENY；注意 <code>vendor1</code> 的角色码是
+<code>PMO</code>，因此它也能看管理页——这一面按角色而非账号类型判权）。</li>
+<li>计数（<strong>必须同步</strong>）：页 39→<strong>40</strong>、功能码
+62（不变）、动作 85→<strong>86</strong>、每角色
+186→<strong>188</strong>（62+40+86）、授权
+2046→<strong>2068</strong>、ACTION 格 935→<strong>946</strong>、MENU 格
+429→<strong>440</strong>、FUNCTION 682（不变）、Flyway
+25→<strong>26</strong>。</li>
+</ul>
+<h2 id="7-演示数据platform-demo-reset-之后">7.
+演示数据（<code>platform-demo-reset</code> 之后）</h2>
+<ul>
+<li><code>REQUIREMENT</code>：<code>cost_center</code>（成本中心，TEXT，required，默认
+<code>CC-DEFAULT</code>）、<code>impact_systems</code>（影响系统，MULTI_SELECT，选项
+<code>ERP/WMS/CRM</code>）、<code>go_live_window</code>（上线窗口，DATE）。3
+个都租户级。</li>
+<li><code>DEFECT</code>：<code>root_cause_type</code>（根因类型，SELECT，选项
+<code>CODE/CONFIG/DATA/ENV</code>）。</li>
+<li><code>RELEASE</code>：<code>release_train</code>（发布列车，TEXT，<strong>required</strong>，默认
+<code>TRAIN-DEMO</code>）——用于验证「发布单提交时按 biz_type=RELEASE
+的必填字段拦截」。演示数据实为 4 条定义 / 15 条值。</li>
+<li>需求 13 条：每条至少落
+<code>cost_center</code>，<code>DEMO-R-02</code> 额外落
+<code>impact_systems</code>+<code>go_live_window</code>（用于筛选与导出断言）。</li>
+<li>不预置项目级字段（演示时现场建一条
+<code>scopeProjectId=PRJ-VEN-A</code> 的字段验证覆盖）。</li>
+</ul>
+<h2 id="8-验收s1s8门禁-scriptscustom-field-verifysh-30-条">8.
+验收（S1–S8，门禁 <code>scripts/custom-field-verify.sh</code> ≥30
+条）</h2>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>断言</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td>定义 CRUD：建/改/停用/删；非法 bizType/type/options/code、重复
+code、改不可变属性各自错误码</td>
+</tr>
+<tr>
+<td>S2</td>
+<td>生效集：租户级 3 个；建项目级同 code 后带 projectId
+取到项目级覆盖、不带取租户级</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>写值：合法写入 200 且库内 1 行；全量替换删掉未出现的键；必填空值走
+R3 在审批提交时 400</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>类型校验：NUMBER/DATE/SELECT/MULTI_SELECT/USER 各一条非法值
+400，合法值 200</td>
+</tr>
+<tr>
+<td>S5</td>
+<td>同源：列表 <code>customFields</code> == 详情 ==
+<code>/custom-fields/values</code> == 导出列值（逐字段）</td>
+</tr>
+<tr>
+<td>S6</td>
+<td>列表筛选：<code>cf_cost_center=CC-DEFAULT</code>、<code>cf_go_live_window__gte=</code>、<code>in=</code>
+结果与 SQL 真值相等；未知 code 400</td>
+</tr>
+<tr>
+<td>S7</td>
+<td>审批拦截：发布单缺必填自定义字段 → 400 <code>FIELD_REQUIRED</code>
+detail.fieldCode；补齐后 409 或 200（按其它准入）</td>
+</tr>
+<tr>
+<td>S8</td>
+<td>自检：≥30 条、3 条负向自检（不存在 fieldId 404 / 同集合判同多 1 判异
+/ 去掉必填后拦截消失）、teardown 双口径残留 0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-计数与门禁同步清单">9. 计数与门禁同步清单</h2>
+<p><code>scripts/platform-demo-reset.sh</code>、<code>scripts/platform-verify.sh</code>、<code>scripts/rbac-verify.sh</code>、<code>scripts/tests/rbac/{s0-schema-migration.sh,s1-registry-three-way.mjs,s2-seed-equivalence.sh,s5-role-lockout.sh,s8-audit-reset.sh,_lib.sh}</code>、<code>scripts/tests/access/{a3-nav-audit.mjs,a4-nav-visibility.mjs,a6-write-button-gate.mjs}</code>、<code>scripts/tests/collab/s0-schema.sh</code>、<code>scripts/lib/gate-fixture.sh</code>、<code>web/src/layouts/nav.ts</code>。</p>
+<h2 id="10-本轮不做">10. 本轮不做</h2>
+<p>跨对象级联字段、字段级读写权限、值历史版本、计算/公式字段、旧数据回填、按角色显示不同字段、字段级审计（值变更只进
+<code>audit_log</code> 一条摘要）。</p>
+</div></body></html>

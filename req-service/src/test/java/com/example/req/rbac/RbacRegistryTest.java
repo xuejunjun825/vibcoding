@@ -21,12 +21,12 @@ import org.junit.jupiter.api.Test;
 class RbacRegistryTest {
 
     @Test
-    void pageRegistryHasThirtyNineUniquePagesInSixModules() {
-        assertEquals(39, MenuRegistry.pages().size(),
-                "r49 appends the admin.projects page to r41's 38");
-        assertEquals(39, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
-        assertEquals(6, MenuRegistry.modules().size(), "39 pages grouped in 6 modules");
-        assertEquals(38, MenuRegistry.pages().stream()
+    void pageRegistryHasFortyUniquePagesInSixModules() {
+        assertEquals(40, MenuRegistry.pages().size(),
+                "r50 appends the admin.custom-fields page to r49's 39");
+        assertEquals(40, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
+        assertEquals(6, MenuRegistry.modules().size(), "40 pages grouped in 6 modules");
+        assertEquals(39, MenuRegistry.pages().stream()
                 .map(MenuRegistry.MenuPage::routeName).distinct().count(),
                 "route names are unique except /requirements, which two pages share");
         assertTrue(MenuRegistry.isRegistered("admin.roles"));
@@ -35,10 +35,10 @@ class RbacRegistryTest {
     }
 
     @Test
-    void actionRegistryHasEightyFiveUniqueActions() {
-        assertEquals(85, ActionRegistry.actions().size(),
-                "r49 appends project.action.manage to r47's 84");
-        assertEquals(85, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
+    void actionRegistryHasEightySixUniqueActions() {
+        assertEquals(86, ActionRegistry.actions().size(),
+                "r50 appends customfield.action.manage to r49's 85");
+        assertEquals(86, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
         assertEquals(ActionRegistry.codes(),
                 ActionRegistry.actions().stream().map(ActionRegistry.ActionDef::code).toList(),
                 "codes() must follow the registry order the admin table renders");

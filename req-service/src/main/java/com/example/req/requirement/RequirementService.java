@@ -121,6 +121,16 @@ public class RequirementService {
     private com.example.req.project.ProjectScope projectScope;
     private com.example.req.project.RequirementProjectRefQuery projectRefs;
 
+    /**
+     * 自定义字段（r50）。setter 注入，理由同 pdrReview/followQuery：十参「单测构造」不该为
+     * 「详情多带一个 Map + 提交多一道必填门」再加一个参数；未注入时详情 customFields 退化为
+     * 空 Map、提交不做必填拦截（那些单测只验需求语义）。
+     *
+     * <p>详情与 {@code GET /custom-fields/values} 走同一个 {@code valuesOf}，契约 §5 R8 的
+     * 「详情 === values 接口」由此成立，而不是各写一遍拼装。</p>
+     */
+    private com.example.req.customfield.CustomFieldService customFieldService;
+
 
 
     /** 十参构造：保留给既有单测（不装配评估门与标签端口时门/estimate/tags 均不生效）。 */
@@ -179,6 +189,11 @@ public class RequirementService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFollowQuery(RequirementFollowQuery followQuery) {
         this.followQuery = followQuery;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCustomFieldService(com.example.req.customfield.CustomFieldService customFieldService) {
+        this.customFieldService = customFieldService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -797,6 +812,11 @@ public class RequirementService {
             if (gate != null && gate.gated(entity.getType(), action)) {
                 gate.ensureGate(entity, action);
             }
+        }
+        // r50 R3：提交（submit）前校验 REQUIREMENT 生效字段里的必填项。
+        // 位置固定在所有既有门之后、任何写入之前：被拦时状态不变、不写 STATE_CHANGE、不发通知。
+        if ("submit".equals(action) && customFieldService != null) {
+            customFieldService.requireRequiredFields(BIZ_TYPE, entity.getId());
         }
         if ("APPROVING".equals(target)) {
             RequirementApprovalStarter starter = approvalStarter.getIfAvailable();
@@ -1462,6 +1482,9 @@ public class RequirementService {
         com.example.req.project.RequirementProjectRefQuery.Ref ref = projectRefs == null
                 ? com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY
                 : projectRefs.of(entity.getProjectId(), entity.getProductId(), entity.getModuleId());
+        // r50：列表走批量版（一次 IN），详情/创建/更新响应走单条版，两者同一个 decode，
+        // 因此契约 §5 R8 的「列表 === 详情 === values 接口」由同一份查询保证。
+        Map<String, Object> customFields = customFieldsOf(entity);
         return new View(entity.getId(), entity.getCode(), entity.getType(), entity.getStatus(),
                 entity.getPriority(), entity.getTitle(), entity.getDescription(), parentId, parentCode,
                 entity.getDomainId(), entity.getOriginOrgId(), entity.getOwnerUserId(),
@@ -1481,13 +1504,24 @@ public class RequirementService {
                 ref.projectCode(), ref.projectName(),
                 entity.getProductId(), ref.productName(),
                 entity.getModuleId(), ref.moduleName(),
-                tagsOf(entity.getId()));
+                customFields, tagsOf(entity.getId()));
     }
 
     /**
      * 跟单热度（r47）：详情与列表共用 {@link RequirementFollowQuery}，这里只负责「没有该端口时退化为
      * 0/false」——十参单测构造不装配它，不能因此让详情 500。
      */
+    /**
+     * 单条需求的自定义字段值（r50）：与列表的批量版、值接口共用 {@code CustomFieldQuery}，
+     * 未装配端口时返回空 Map（十参单测构造不装配它）。
+     */
+    Map<String, Object> customFieldsOf(RequirementEntity entity) {
+        if (customFieldService == null) {
+            return Map.of();
+        }
+        return customFieldService.valuesOf(entity.getTenantId(), BIZ_TYPE, entity.getId());
+    }
+
     RequirementFollowQuery.Stats followStats(long requirementId) {
         if (followQuery == null) {
             return RequirementFollowQuery.Stats.EMPTY;

@@ -123,9 +123,20 @@ public class ReleaseService {
     /** r49：项目/产品/模块展示名的批量端口（setter 注入，不抬构造器参数）。 */
     private com.example.req.project.RequirementProjectRefQuery projectRefs;
 
+    /**
+     * 自定义字段批量读（r50）：版本详情也是需求视图的一个出口，值必须与需求池/详情同源。
+     * setter 注入沿用 r49 的 projectRefs 手法（构造器已有 22 个参数，且既有单测直接 new）。
+     */
+    private com.example.req.customfield.CustomFieldQuery customFieldQuery;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProjectRefs(com.example.req.project.RequirementProjectRefQuery projectRefs) {
         this.projectRefs = projectRefs;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCustomFieldQuery(com.example.req.customfield.CustomFieldQuery customFieldQuery) {
+        this.customFieldQuery = customFieldQuery;
     }
 
     public ReleaseService(ReleaseRepository releaseRepository,
@@ -622,6 +633,16 @@ public class ReleaseService {
                                         com.example.req.requirement.Rows.object(row, "id")))
                                 .filter(Objects::nonNull)
                                 .toList());
+        // r50：自定义字段值整页一次 IN，与需求池/详情/导出同一个 valuesByBizIds。
+        java.util.Map<Long, java.util.Map<String, Object>> customFields =
+                customFieldQuery == null ? java.util.Map.of()
+                        : customFieldQuery.valuesByBizIds(release.getTenantId(),
+                                com.example.req.requirement.RequirementService.BIZ_TYPE,
+                                rows.stream()
+                                        .map(row -> com.example.req.requirement.Rows.toLong(
+                                                com.example.req.requirement.Rows.object(row, "id")))
+                                        .filter(Objects::nonNull)
+                                        .toList());
         List<View> views = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = com.example.req.requirement.Rows.toLong(
@@ -630,7 +651,8 @@ public class ReleaseService {
                     follows.getOrDefault(id,
                             com.example.req.requirement.RequirementFollowQuery.Stats.EMPTY),
                     refs.getOrDefault(id,
-                            com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
+                            com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY),
+                    customFields.getOrDefault(id, java.util.Map.of())));
         }
         return views;
     }
@@ -638,7 +660,8 @@ public class ReleaseService {
     private View toRequirementView(Map<String, Object> row, ReleaseEntity release,
                                    List<TagView> tags,
                                    com.example.req.requirement.RequirementFollowQuery.Stats follow,
-                                   com.example.req.project.RequirementProjectRefQuery.Ref ref) {
+                                   com.example.req.project.RequirementProjectRefQuery.Ref ref,
+                                   java.util.Map<String, Object> customFields) {
         Long parentId = com.example.req.requirement.Rows.toLong(
                 com.example.req.requirement.Rows.object(row, "parent_id"));
         String parentCode = parentId == null ? null : requirementRepository
@@ -690,7 +713,7 @@ public class ReleaseService {
                 com.example.req.requirement.Rows.toLong(
                         com.example.req.requirement.Rows.object(row, "module_id")),
                 ref.moduleName(),
-                tags);
+                customFields, tags);
     }
 
     private List<ParentGroup> groups(List<View> requirements) {

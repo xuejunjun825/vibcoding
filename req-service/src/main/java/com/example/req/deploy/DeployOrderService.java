@@ -66,6 +66,11 @@ public class DeployOrderService {
 
     /** 审计/通知的单据类型：验证脚本按 {@code biz_type='deploy_order'} 断言，不能改。 */
     public static final String BIZ_TYPE = "deploy_order";
+    /**
+     * 自定义字段的业务类型（r50，契约 §3.1 白名单里的 {@code RELEASE}）：发布单提交前拦截的是
+     * <b>版本</b>上的必填字段（biz_id = release.id），部署单自身不承载字段值。
+     */
+    public static final String BIZ_TYPE_RELEASE = "RELEASE";
 
     /** 审批流单据类型（§4.8 需求发布）。 */
     public static final String APPROVAL_BIZ_TYPE = "REQ_DEPLOY";
@@ -82,6 +87,12 @@ public class DeployOrderService {
     private static final String ACTION_SUBMIT = "SUBMIT";
     private static final String ACTION_EXECUTION = "EXECUTION";
     private static final String ACTION_NO_GO_CONFIRM = "NO_GO_CONFIRM";
+
+    /**
+     * 自定义字段（r50）：提交前必填拦截。setter 注入——本类构造器已有 20 个参数且被既有单测
+     * 直接 new（同 RequirementService 的 pdrReview/followQuery 手法）。
+     */
+    private com.example.req.customfield.CustomFieldService customFieldService;
 
     private final DeployOrderRepository repository;
     private final DeployOrderRequirementRepository orderRequirementRepository;
@@ -148,6 +159,11 @@ public class DeployOrderService {
         this.flowBindings = flowBindings;
         this.workflows = workflows;
         this.approvalLevelProjector = approvalLevelProjector;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCustomFieldService(com.example.req.customfield.CustomFieldService customFieldService) {
+        this.customFieldService = customFieldService;
     }
 
     // ------------------------------------------------------------------ 查询
@@ -325,6 +341,14 @@ public class DeployOrderService {
             throw DeployErrors.illegalTransition("submit", order.getStatus());
         }
         requireNoGoConfirmed(order, cmd);
+        // r50 R3：发布单提交前校验 {@code biz_type=RELEASE} 的必填自定义字段。
+        // 位置在准入评估之前：这是「资料不全」，不是「准入不通过」——不写准入快照，
+        // 用户补齐字段后重提，轮次不增、失败项不脏。RELEASE 的自定义字段按版本挂
+        // （biz_id = release.id），所以拦截对象是 order.getReleaseId() 而不是单据 id。
+        if (customFieldService != null) {
+            customFieldService.requireRequiredFields(DeployOrderService.BIZ_TYPE_RELEASE,
+                    order.getReleaseId());
+        }
         ReleaseEntity release = releaseService.requireVisible(order.getReleaseId());
         // ③ 计划未批真拦（AC-12）：排在准入之前——这条拒绝不写准入快照，更不写提交快照（轮次不增）。
         planGuard.requireApproved(order.getReleaseId(), admissionEvaluator.requirementIds(order));

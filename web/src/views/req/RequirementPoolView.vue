@@ -4,6 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { actOnRequirement, exportRequirementsCsv, getRequirement, listRequirements, tagsOf } from '@/api/req'
 import type { RequirementListQuery } from '@/api/req'
+import {
+  effectiveFields,
+  type CustomFieldDef,
+  type CustomFieldValue,
+  type CustomFieldValueMap,
+} from '@/api/customFields'
 import type { PageResponse, RequirementDetail, RequirementRow } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { useListQuery } from '@/composables/useListQuery'
@@ -64,13 +70,18 @@ function numberOrUndefined(value?: string): number | undefined {
 }
 
 function baseFilters(): RequirementListQuery {
-  return {
+  const query: RequirementListQuery = {
     type: (filters.value.type || undefined) as RequirementListQuery['type'],
     keyword: filters.value.q || undefined,
     priority: (filters.value.priority || undefined) as RequirementListQuery['priority'],
     domainId: numberOrUndefined(filters.value.domainId),
     vendorId: numberOrUndefined(filters.value.vendorId),
   }
+  // R50：自定义字段筛选按契约拼 cf_<code> / cf_<code>__in|__gte|__lte（key 已在 URL 与 filters 里）
+  for (const [key, value] of Object.entries(filters.value)) {
+    if (key.startsWith('cf_') && value) query[key] = value
+  }
+  return query
 }
 
 function buildParams(query: ListQuery): RequirementListQuery {
@@ -125,8 +136,150 @@ const activeFilterCount = computed(
   () =>
     [filters.value.domainId, filters.value.vendorId, filters.value.priority, filters.value.summary].filter(
       Boolean,
-    ).length,
+    ).length + activeCustomFilters.value.length,
 )
+
+/* ---------------- 自定义字段（R50） ---------------- */
+
+/** 只读探测：没有权限/接口未上线时整块入口隐藏，不影响列表主流程 */
+const customFields = ref<CustomFieldDef[]>([])
+const visibleFieldCodes = ref<string[]>([])
+const cfFieldCode = ref('')
+const cfOperator = ref<CfOperator>('eq')
+const cfValue = ref('')
+
+type CfOperator = 'eq' | 'ne' | 'gt' | 'lt' | 'contains' | 'in'
+
+interface CfOperatorOption {
+  value: CfOperator
+  label: string
+  /** 契约未定义：选了会拼出后端不认识的参数（400），入口保留但禁用 */
+  unsupported?: boolean
+  /** __gte / __lte 只对 NUMBER / DATE 生效（CustomFieldRules.requireRangeType） */
+  rangeOnly?: boolean
+}
+
+const CF_OPERATORS: CfOperatorOption[] = [
+  { value: 'eq', label: '等于' },
+  { value: 'in', label: '属于' },
+  { value: 'gt', label: '大于（≥）', rangeOnly: true },
+  { value: 'lt', label: '小于（≤）', rangeOnly: true },
+  { value: 'ne', label: '不等于（待后端扩展）', unsupported: true },
+  { value: 'contains', label: '包含（待后端扩展）', unsupported: true },
+]
+
+const cfRangeable = computed(
+  () => cfSelected.value?.valueType === 'NUMBER' || cfSelected.value?.valueType === 'DATE',
+)
+
+function cfOperatorDisabled(option: CfOperatorOption): boolean {
+  return option.unsupported === true || (option.rangeOnly === true && !cfRangeable.value)
+}
+
+const cfSelected = computed(() => customFields.value.find((field) => field.code === cfFieldCode.value) ?? null)
+const cfSelectable = computed(
+  () => cfSelected.value?.valueType === 'SELECT' || cfSelected.value?.valueType === 'MULTI_SELECT',
+)
+const cfOptionList = computed(() => cfSelected.value?.options ?? [])
+const visibleFields = computed(() =>
+  customFields.value.filter((field) => visibleFieldCodes.value.includes(field.code)),
+)
+
+/** 契约只定义 =/__in/__gte/__lte；「不等于」「包含」无对应参数，前者用 __ne、后者退化为 =（已在报告里标注） */
+function cfKey(operator: CfOperator, code: string): string {
+  if (operator === 'in') return `cf_${code}__in`
+  if (operator === 'gt') return `cf_${code}__gte`
+  if (operator === 'lt') return `cf_${code}__lte`
+  if (operator === 'ne') return `cf_${code}__ne`
+  return `cf_${code}`
+}
+
+function cfOperatorLabel(key: string): string {
+  if (key.endsWith('__in')) return '属于'
+  if (key.endsWith('__gte')) return '大于'
+  if (key.endsWith('__lte')) return '小于'
+  if (key.endsWith('__ne')) return '不等于'
+  return '等于'
+}
+
+function cfFieldName(key: string): string {
+  const code = key.replace(/^cf_/, '').replace(/__(in|gte|lte|ne)$/, '')
+  return customFields.value.find((field) => field.code === code)?.name ?? code
+}
+
+const activeCustomFilters = computed(() =>
+  Object.entries(filters.value)
+    .filter(([key, value]) => key.startsWith('cf_') && value)
+    .map(([key, value]) => ({ key, label: cfFieldName(key), operator: cfOperatorLabel(key), value })),
+)
+
+function onCfField(value: unknown): void {
+  cfFieldCode.value = value === null || value === undefined ? '' : String(value)
+  cfValue.value = ''
+  // 换字段后原操作符可能失效（范围操作只对 NUMBER/DATE），回落到「等于」
+  const current = CF_OPERATORS.find((item) => item.value === cfOperator.value)
+  if (current && cfOperatorDisabled(current)) cfOperator.value = 'eq'
+}
+
+function onCfOperator(value: unknown): void {
+  cfOperator.value = (value === null || value === undefined ? 'eq' : String(value)) as CfOperator
+}
+
+function onCfValue(value: unknown): void {
+  if (value === null || value === undefined) {
+    cfValue.value = ''
+    return
+  }
+  cfValue.value = Array.isArray(value) ? value.map(String).join(',') : String(value)
+}
+
+function onVisibleFieldsChange(value: unknown): void {
+  visibleFieldCodes.value = Array.isArray(value) ? value.map(String) : []
+}
+
+function applyCustomFilter(): void {
+  const field = cfSelected.value
+  if (!field) {
+    ElMessage.warning('先选择自定义字段')
+    return
+  }
+  const operator = CF_OPERATORS.find((item) => item.value === cfOperator.value)
+  if (!operator || cfOperatorDisabled(operator)) {
+    ElMessage.warning('该操作符暂不可用：契约只支持 等于 / 属于 / 大于 / 小于')
+    return
+  }
+  const value = cfValue.value.trim()
+  if (!value) {
+    ElMessage.warning('先填写筛选值')
+    return
+  }
+  void setFilter(cfKey(cfOperator.value, field.code), value)
+  cfValue.value = ''
+}
+
+function clearCustomFilter(key: string): void {
+  void setFilter(key, '')
+}
+
+async function loadCustomFields(): Promise<void> {
+  try {
+    customFields.value = (await effectiveFields('REQUIREMENT')) ?? []
+  } catch {
+    // 可选探测：拿不到就当作没有自定义字段（不弹错、不阻断列表）
+    customFields.value = []
+  }
+}
+
+function customFieldValue(row: RequirementRow, code: string): CustomFieldValue | undefined {
+  return (row as RequirementRow & { customFields?: CustomFieldValueMap }).customFields?.[code]
+}
+
+function customFieldText(row: RequirementRow, field: CustomFieldDef): string {
+  const value = customFieldValue(row, field.code)
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.length ? value.join(' / ') : '—'
+  return String(value)
+}
 
 const scopeChip = computed(() => {
   const scope = auth.scope
@@ -192,6 +345,7 @@ watch(
 onMounted(() => {
   void ensureDict()
   void loadCounts()
+  void loadCustomFields()
 })
 
 /* ---------------- 选中需求 ---------------- */
@@ -321,7 +475,11 @@ async function exportCsv(): Promise<void> {
   exporting.value = true
   try {
     await exportRequirementsCsv({ ...baseFilters(), view: viewMode.value })
-    ElMessage.success('CSV 已开始下载（首行含导出人与筛选条件）')
+    ElMessage.success(
+      customFields.value.length
+        ? 'CSV 已开始下载（首行含导出人与筛选条件；已包含当前启用的自定义字段）'
+        : 'CSV 已开始下载（首行含导出人与筛选条件）',
+    )
   } catch (err) {
     ElMessage.error(`导出失败：${messageOf(err)}`)
   } finally {
@@ -429,7 +587,7 @@ async function openRowMore(command: string, row: RequirementRow): Promise<void> 
             @keyup.enter="applySearch"
             @clear="applySearch"
           />
-          <el-popover placement="bottom-start" :width="280" trigger="click">
+          <el-popover placement="bottom-start" :width="320" trigger="click">
             <template #reference>
               <el-button :type="activeFilterCount ? 'primary' : 'default'" plain>
                 筛选<span v-if="activeFilterCount" class="count-badge">{{ activeFilterCount }}</span>
@@ -455,6 +613,74 @@ async function openRowMore(command: string, row: RequirementRow): Promise<void> 
                 </el-select>
               </label>
               <el-checkbox v-model="summaryToggle" label="摘要视图（受限账号）" />
+              <div v-if="customFields.length" class="pool__cf-block">
+                <p class="pool__cf-title">自定义字段</p>
+                <el-select :model-value="cfFieldCode" placeholder="选择字段" clearable @change="onCfField">
+                  <el-option v-for="field in customFields" :key="field.id" :label="field.name" :value="field.code" />
+                </el-select>
+                <div class="pool__cf-row">
+                  <el-select :model-value="cfOperator" style="width: 104px" @change="onCfOperator">
+                    <el-option
+                      v-for="item in CF_OPERATORS"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                      :disabled="cfOperatorDisabled(item)"
+                    />
+                  </el-select>
+                  <el-select
+                    v-if="cfSelectable"
+                    :model-value="cfValue"
+                    clearable
+                    filterable
+                    placeholder="选项值"
+                    style="flex: 1"
+                    @change="onCfValue"
+                  >
+                    <el-option
+                      v-for="option in cfOptionList"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    />
+                  </el-select>
+                  <el-date-picker
+                    v-else-if="cfSelected?.valueType === 'DATE'"
+                    :model-value="cfValue || null"
+                    type="date"
+                    value-format="YYYY-MM-DD"
+                    placeholder="日期"
+                    style="flex: 1"
+                    @update:model-value="onCfValue"
+                  />
+                  <el-input
+                    v-else
+                    :model-value="cfValue"
+                    placeholder="值（属于可填 a,b）"
+                    style="flex: 1"
+                    @update:model-value="onCfValue"
+                  />
+                </div>
+                <div class="pool__cf-row">
+                  <el-button size="small" type="primary" plain @click="applyCustomFilter">加入筛选</el-button>
+                </div>
+                <p class="pool__cf-hint">
+                  等于 → cf_x，属于 → cf_x__in，大于 → cf_x__gte（≥），小于 → cf_x__lte（≤）。不等于、包含需后端扩展 __ne / contains，暂不可选。
+                </p>
+                <div v-if="activeCustomFilters.length" class="pool__cf-active">
+                  <span v-for="item in activeCustomFilters" :key="item.key" class="pool__cf-chip">
+                    {{ item.label }} {{ item.operator }} {{ item.value }}
+                    <button
+                      type="button"
+                      class="pool__cf-chip-close"
+                      :aria-label="`移除筛选 ${item.label}`"
+                      @click="clearCustomFilter(item.key)"
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              </div>
               <div class="pool__filters-foot">
                 <el-button size="small" @click="reset()">重置</el-button>
               </div>
@@ -479,6 +705,22 @@ async function openRowMore(command: string, row: RequirementRow): Promise<void> 
               平铺
             </button>
           </div>
+          <el-popover v-if="customFields.length" placement="bottom-start" :width="240" trigger="click">
+            <template #reference>
+              <el-button :type="visibleFields.length ? 'primary' : 'default'" plain>
+                显示字段<span v-if="visibleFields.length" class="count-badge">{{ visibleFields.length }}</span>
+              </el-button>
+            </template>
+            <div class="pool__show-fields">
+              <p class="pool__cf-title">在卡片上追加自定义字段</p>
+              <el-checkbox-group :model-value="visibleFieldCodes" @change="onVisibleFieldsChange">
+                <el-checkbox v-for="field in customFields" :key="field.id" :value="field.code">
+                  {{ field.name }}
+                </el-checkbox>
+              </el-checkbox-group>
+              <p class="pool__cf-hint">勾选后追加为卡片标签；值来自列表行的 customFields，未填显示 —</p>
+            </div>
+          </el-popover>
           <span class="filter-bar__spacer" />
           <span v-if="isFiltered" class="pool__filtered">筛选后 {{ total }} 条</span>
         </div>
@@ -548,6 +790,14 @@ async function openRowMore(command: string, row: RequirementRow): Promise<void> 
                   </span>
                   <span v-if="!summaryMode && (row.vendorName || row.vendorId)" class="req-card__tag">
                     {{ row.vendorName ?? vendorName(row.vendorId) }}
+                  </span>
+                  <span
+                    v-for="field in visibleFields"
+                    :key="`cf-${field.code}`"
+                    class="req-card__tag req-card__cf"
+                    :title="`${field.name}：${customFieldText(row, field)}`"
+                  >
+                    {{ field.name }}：{{ customFieldText(row, field) }}
                   </span>
                   <TagChips v-if="tagsOf(row).length" :tags="tagsOf(row)" :max="3" />
                 </span>
@@ -1097,5 +1347,67 @@ async function openRowMore(command: string, row: RequirementRow): Promise<void> 
   background: var(--color-danger-bg);
   font-size: 12px;
   color: var(--danger-ink);
+}
+.pool__show-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pool__cf-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.pool__cf-title {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted-aa);
+}
+.pool__cf-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pool__cf-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted-aa);
+  line-height: 1.5;
+}
+.pool__cf-active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pool__cf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-cell);
+  background: var(--bg-hover);
+  font-size: 11px;
+  color: var(--text-body);
+}
+.pool__cf-chip-close {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted-aa);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pool__cf-chip-close:hover {
+  color: var(--color-danger);
+}
+.req-card__cf {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

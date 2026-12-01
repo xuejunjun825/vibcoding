@@ -1,7 +1,10 @@
 package com.example.req.requirement;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
+
+import com.example.req.customfield.CustomFieldFilters;
 
 /**
  * 需求池筛选条件（AC-11 的 8 个筛选项 + 类型 Tab + 分页）。
@@ -12,11 +15,29 @@ import java.util.Locale;
  * @param projectId r49 项目筛选（四级项目模型），null 表示不按项目筛
  * @param productId r49 产品筛选
  * @param moduleId  r49 模块筛选
+ * @param customFilters r50 自定义字段筛选（{@code cf_<code>} 已解析成「字段 + 运算符 + 值」）
  */
 public record PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
                          String priority, String status, Long domainId, Long vendorId, Long orgId,
                          LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
-                         int page, int size, Long projectId, Long productId, Long moduleId) {
+                         int page, int size, Long projectId, Long productId, Long moduleId,
+                         List<CustomFieldFilters.Filter> customFilters) {
+
+    /**
+     * 兼容构造：r49 的 19 参调用方（以及所有既有单测）不按自定义字段筛。
+     *
+     * <p>{@code customFilters} 是 r50 新增的第 20 个分量。检查器用「默认空列表」的兼容构造
+     * 保住既有调用点，和 r49 加 projectId/productId/moduleId 时同一手法：新增一个筛选维度
+     * 不应该强迫几十个 {@code new PoolFilter(...)} 全部改写。</p>
+     */
+    public PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
+                      String priority, String status, Long domainId, Long vendorId, Long orgId,
+                      LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
+                      int page, int size, Long projectId, Long productId, Long moduleId) {
+        this(type, keyword, parentId, releaseId, ownerId, priority, status, domainId, vendorId,
+                orgId, dateFrom, dateTo, view, overdue, page, size, projectId, productId, moduleId,
+                List.of());
+    }
 
     /** 兼容构造：r49 之前的 16 参调用方（单测、导出切片）不按项目/产品/模块筛。 */
     public PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
@@ -30,6 +51,7 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
     public static final int MAX_SIZE = 200;
 
     public PoolFilter {
+        customFilters = customFilters == null ? List.of() : List.copyOf(customFilters);
         type = blankToNull(type);
         keyword = blankToNull(keyword);
         priority = blankToNull(priority);
@@ -58,7 +80,7 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
     public PoolFilter forExport() {
         return new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority, status,
                 domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, MAX_SIZE,
-                projectId, productId, moduleId);
+                projectId, productId, moduleId, customFilters);
     }
 
     private static String blankToNull(String value) {

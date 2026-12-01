@@ -27,6 +27,7 @@ const items: AdminNavItem[] = [
   { to: '/admin/orgs', routeName: 'admin-orgs', label: '组织与租户', functionCode: ['tenant:manage', 'org:manage'], pageCode: 'admin.orgs', hint: '租户隔离形态、组织树与负责人' },
   { to: '/admin/users', routeName: 'admin-users', label: '用户与角色', functionCode: 'org:manage', pageCode: 'admin.users', hint: '账号、角色绑定、授权域与厂商归属' },
   { to: '/admin/vendors', routeName: 'admin-vendors', label: '厂商与域', functionCode: 'org:manage', pageCode: 'admin.vendors', hint: '7 个业务域与软件厂商的对应关系' },
+  { to: '/admin/custom-fields', routeName: 'admin-custom-fields', label: '自定义字段', functionCode: 'org:manage', pageCode: 'admin.custom-fields', hint: '按业务对象扩展租户自定义属性：类型、必填、选项与项目范围' },
   // 顺序照 DESIGN §3.2 的原子导航位置：权限总览（只读）在前，角色与权限（写入口）在后
   { to: '/admin/permissions', routeName: 'admin-permissions', label: '权限总览', functionCode: 'org:manage', pageCode: 'admin.permissions', hint: '10 角色 × 功能码只读总览，授权在「角色与权限」' },
   { to: '/admin/roles', routeName: 'admin-roles', label: '角色与权限', functionCode: 'org:manage', pageCode: 'admin.roles', hint: '角色列表与三级授权：功能码 / 页面 / 动作' },

@@ -223,6 +223,10 @@ platform_routes_preserve_demo() {
 #                                            遍历，请求里没有 TenantContext。所有直连语句显式
 #                                            `tenant_id = ?` 绑定；业务数据读取仍经 ScopedJdbc +
 #                                            AutomationScopes.withScope（规则作用域线程绑定）。
+#   customfield/CustomFieldDefRepository.java、customfield/CustomFieldBizGuardImpl.java
+#       r50 自定义字段：定义表按 (tenant_id, biz_type, scope_key) 直查，业务守卫要读多张业务表
+#       的 project_id 列做校验；两者都不是「按可见域取业务行」，用 ScopedJdbc 会套成 1=0（SELF 档）
+#       → 显式带 tenant_id 直连，并由 custom-field-verify S7 的跨租户/越权用例守边界。
 #   requirement/RequirementFollowQuery.java   r47「我也需要」：ScopedJdbc 只有读入口，而跟单必须
 #                                            `INSERT ... ON DUPLICATE KEY` 幂等写 + `DELETE` 取消 + 合并时
 #                                            「迁跟单」与需求关闭在同一事务；所有语句显式带 tenant_id。
@@ -233,7 +237,7 @@ scoped_jdbc_single_source() {
     # r39：automation/ 整体登记。理由（TECHNICAL §12.4）：outbox/run/tag 需要在同一事务里读改写 +
     # 用唯一键抢占，而 ScopedJdbc 只有读入口；worker 与定时任务按 tenant 遍历，请求里没有
     # TenantContext，所以必须直连，且每条语句都显式绑定 tenant_id = ?。这批直连正是 L21 要盯的对象。
-    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java'
+    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java|customfield/CustomFieldDefRepository\.java|customfield/CustomFieldBizGuardImpl\.java'
     local hits
     hits="$(grep -rl 'JdbcTemplate' "$ROOT/req-service/src/main/java" "$ROOT/deliver-service/src/main/java" 2>/dev/null \
         | grep -v '/seed/' | grep -Ev "$allow_re" || true)"
