@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TeamFlow 产品记忆（约定 / 待办）</title>
+<title>memory</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -813,6 +813,44 @@ null 会 500（审计 detail 用 LinkedHashMap）、<code>scanReminders</code>
 的功能码否则网关先 403。门禁 <code>make retro-verify</code> <strong>48
 条</strong>（S1–S8），单测 <strong>632</strong>。执行方式：TeamFlow 宿主
 <code>subagents</code> 注册表为空 → 离线 Agent Teams。</p></li>
+<li><p>发布单据化（r52，2026-12-02）：<code>deploy_order</code> 按
+<code>order_type</code> 分两张独立单据——<code>USER_TEST</code>（准生产
+TEST/UAT，<code>REQ_USER_TEST</code> v5 单级 QA 会签）与
+<code>PROD_RELEASE</code>（生产 PROD，<code>REQ_PROD_RELEASE</code> v6
+两级 PMO→平台管理员）；四道新增前置按「类型/环境 → 自定义字段 → 两段式 →
+时间窗 → 联调报告 → 既有 9 项准入 → 审批」顺序执行，错误码
+<code>INVALID_TARGET_ENV</code>/<code>IMMUTABLE_ORDER_TYPE</code>/<code>USER_TEST_REQUIRED</code>/<code>USER_TEST_ALREADY_USED</code>/<code>SUBMIT_WINDOW_EXCEEDED</code>/<code>INTEROP_REPORT_REQUIRED</code>。时间窗锚点是
+<code>release.planned_release_date</code>（列 NOT NULL，创建缺失改为
+400；回退 <code>end_date</code> 只在规则层/单测可达）。会签
+<code>MODE_ALL</code> 指该角色所有启用用户都要签（QA qa1+qa2、PMO
+tl1+vendor1），只签一个会停在
+<code>PENDING_APPROVAL</code>。附件白名单新增
+<code>DEPLOY_ORDER</code>；<code>DeployViews.OrderRow</code> 补
+<code>userTestStatus</code>（列表不再靠链接猜）。计数不变（41/64/90/195/2145）、Flyway
+28、门禁 <code>release-order-verify</code> 32 条、单测
+673。教训：不要给演示版本打开
+<code>interconnect</code>（会让既有发布单夹具全被联调报告拦死）；给
+<code>planned_release_date</code> 缺失返回 500 是真实缺陷，已改
+400。</p></li>
+<li><p>迭代增强（r53，2026-12-02）：<code>V30</code> 给
+<code>requirement</code> 加
+<code>sprint_id</code>（需求↔︎迭代直连），补齐
+<code>PUT /sprints/{id}</code>、<code>POST /sprints/{id}/actions {start|close}</code>、<code>GET /sprints/{id}/requirements</code>、<code>GET /sprints/{id}/burndown</code>、<code>GET /resources/calendar</code>；燃尽首日
+ideal=剩余工时之和、末日 0、空迭代回
+<code>reason=SPRINT_HAS_NO_TASKS</code>；日历按人×天展开未完成任务，<code>assignedHours&gt;capacityHours</code>
+进 conflicts，容量默认 8h 且支持只读参数 <code>capacityHours</code>
+覆盖（全库无配置表）。新动作 <code>req.action.sprint_assign</code>（menu
+<code>req.pool</code>，DEV
+<strong>RESTRICTED</strong>，<code>RbacSeeder.ACTION_RESTRICT_OVERRIDES</code>
+是 r53 引入的第三种覆盖档）。计数：页 <strong>41</strong> / 功能码
+<strong>64</strong> / 动作 <strong>91</strong> / 每角色
+<strong>196</strong> / 授权 <strong>2156</strong> / 分布 704·451·1001 /
+Flyway <strong>30</strong>。门禁 <code>make sprint-verify</code>
+<strong>38</strong> 条（S1–S7）；单测 req 678 + deliver
+91。<strong>教训</strong>：①后端手工 curl 造的 <code>Sprint-1</code> 与
+task 没清，污染了「开箱 9.5h 冲突」断言（门禁前先 reset，自测也要
+teardown）；②沙箱 write 不了 <code>~/.m2</code>，门禁里的 maven 必须带
+<code>-o -Dmaven.repo.local=$ROOT/.m2/repository</code>；③页级收口的写口（<code>PUT /sprints/{id}</code>）前端不要用别的动作码当判据。</p></li>
 <li><p>产品需求评审 + 厂商工时评估（r46，2026-11-25）：PDR
 流程由「拆出来就评估/排期」改为 <strong>评审 → 指派厂商 → 厂商评估 →
 排期 → 拆 RD</strong> 四道顺序门（<code>PDR_REVIEW_REQUIRED</code> /
@@ -997,10 +1035,25 @@ JPA（方法名带 TenantId）+ <code>SysDb</code> 而非
 </ul>
 <h2 id="文档位置">文档位置</h2>
 <ul>
-<li>需求产物：<code>docs/teamflow/&lt;yyyyMMdd-rN-slug&gt;/</code>（创建后不可变、不升版）。</li>
-<li>跨需求架构文档：<code>docs/teamflow/architecture/ARCHITECTURE.md</code>（模块契约、脚本契约、版本矩阵、验收映射）。</li>
-<li>脚手架入口：<code>README.md</code>
+<li><p>需求产物：<code>docs/teamflow/&lt;yyyyMMdd-rN-slug&gt;/</code>（创建后不可变、不升版）。</p></li>
+<li><p>跨需求架构文档：<code>docs/teamflow/architecture/ARCHITECTURE.md</code>（模块契约、脚本契约、版本矩阵、验收映射）。</p></li>
+<li><p>脚手架入口：<code>README.md</code>
 的“从零到绿灯”五条命令；<code>make dev-up / verify / test-negative / dev-down</code>（加静态门禁
-<code>make lint</code>）为唯一验证路径。</li>
+<code>make lint</code>）为唯一验证路径。</p></li>
+<li><p>需求池多字段组合查询 +
+视图（r54，2026-12-02）：<code>PoolQueryParser</code> 统一解析「多值 IN
+/ <code>__in</code> / <code>__ne</code> /
+<code>__isnull</code>」并做枚举白名单校验（<code>type/priority/status</code>，状态含终态
+<code>CLOSED/ACCEPTED_CLOSED/DONE</code>），<code>ALL/ANY/*</code>
+当「不过滤」哨兵；<code>pool_view</code>（V31）两档
+<code>PRIVATE/SHARED</code>，<code>?viewId=</code>
+只读应用、显式参数覆盖，列表/导出/viewId 共用同一
+<code>PoolFilter</code>（导出行数 == totalElements
+由门禁断言）。计数：动作 92、每角色 197、授权 2167、ACTION 格
+1012、Flyway 31。三条教训：①<code>StateTables.statuses()</code>
+只给非终态，筛终态要自己补；②前端「全部」档会带
+<code>status=ALL</code>，后端不认就会把整页打成
+400；③门禁断言先自证方向（S6-2
+曾写成「包含即通过」），否则绿灯毫无意义。</p></li>
 </ul>
 </div></body></html>

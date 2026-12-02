@@ -111,6 +111,12 @@ public final class ActionRegistry {
             // 走 catch-all，因此三者派生 ALLOW；契约 §6 还要求 PRODUCT（PM）ALLOW、DEV 只能挂自己的
             // 需求，这两条由 RbacSeeder 的显式 ALLOW/RESTRICTED 覆盖表达，QA/VENDOR_PM 保持 DENY。
             action("req.action.sprint_assign", "req.pool", "需求挂入/移出迭代", "req:deliver"),
+            // r54 保存视图：建/改/删 PRIVATE 与 SHARED 视图的准入门。契约 §6 说 ALLOW 集是「11 个角色
+            // 全开」，但功能码表必须保持 64 —— 所以这里沿用 notification:read 这个「全员持有」的
+            // 功能码（与上面 req.action.follow 同一手法），矩阵自然推导出 11 × ALLOW，不需要在
+            // RbacSeeder 里加任何显式覆盖。SHARED 视图的「只有平台管理员/PMO 能建」是行级业务规则，
+            // 由 PoolViewService 判定（路由表看不见行），不靠动作权限表达。
+            action("req.action.pool_view_manage", "req.pool", "需求池视图管理", "notification:read"),
 
             // ---- PDR 评审 pdr.review（r41）----
             // 「发起」与「汇总结论」是评审的组织权，沿用 req:review（产品经理/域负责人/PMO 已持有，

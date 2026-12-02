@@ -91,7 +91,10 @@ public class RbacSeeder {
             // r53：req.action.sprint_assign 挂 req:deliver，而 PRODUCT（PM）对 req:deliver 是 DENY；
             // 契约 §6 要求 PM 也能把需求挂入/移出迭代，所以只给这一格开口子，不动 req:deliver 本身
             // （否则会顺带点亮「开始开发/提交交付/合并/完成」四个动作）。
-            "PRODUCT", Set.of("req.action.sprint_assign"));
+            // r54：req.action.pool_view_manage 挂 notification:read，而 PRODUCT 对它是 RESTRICTED
+            // （「参与类」功能码在 PM 身上带收窄语义）。契约 §6 要求 11 个角色都是 ALLOW，
+            // 因此给 PM 显式开口子——只影响这一格，notification:read 本身仍是 RESTRICTED。
+            "PRODUCT", Set.of("req.action.sprint_assign", "req.action.pool_view_manage"));
 
     /**
      * 角色 × 菜单页的显式 ALLOW 覆盖（r50 起）：与 ACTION 的 ALLOW 覆盖配对使用，缺一不可。

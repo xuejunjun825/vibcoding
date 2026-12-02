@@ -125,7 +125,7 @@ public class RequirementPoolQuery {
         pageParams.put("offset", filter.offset());
         List<Map<String, Object>> rows = jdbc.list(
                 "SELECT " + COLUMNS + " " + FROM_REQUIREMENT + where
-                        + " ORDER BY r.updated_at DESC, r.id DESC LIMIT :limit OFFSET :offset",
+                        + orderBy(filter) + " LIMIT :limit OFFSET :offset",
                 pageParams);
 
         Map<Long, Rollup> rollups = filter.aggregate() ? rollups(rows) : Map.of();
@@ -157,7 +157,8 @@ public class RequirementPoolQuery {
                     filter.domainId(), filter.vendorId(), filter.orgId(), filter.dateFrom(),
                     filter.dateTo(), filter.view(), filter.overdue(), pageNo, size,
                     filter.projectId(), filter.productId(), filter.moduleId(),
-                    filter.customFilters(), filter.sprintId());
+                    filter.customFilters(), filter.sprintId(), filter.conditions(),
+                    filter.sortBy(), filter.sortDesc());
             Page<View> page = page(slice);
             out.addAll(page.items());
             if (page.items().size() < size || out.size() >= page.total()) {
@@ -292,7 +293,85 @@ public class RequirementPoolQuery {
         //
         // r50 自定义字段筛选接在最后：每个 {@code cf_<code>} 一段 AND EXISTS 半连接，
         // 与上面所有条件 AND 叠加，替换不了任何一个；没有 cf_ 参数时拼出空串。
-        return sql + projectPredicate() + CustomFieldFilters.sql(filter.customFilters(), "r");
+        return sql + conditions(filter.conditions()) + projectPredicate()
+                + CustomFieldFilters.sql(filter.customFilters(), "r");
+    }
+
+    /**
+     * 多值/运算符条件（r54 §4.1）：每条一段 {@code AND col [NOT] IN (:mqN)} 或 {@code IS [NOT] NULL}，
+     * 与上面的单值谓词 AND 叠加——所以 {@code status} 与 {@code status__ne} 同时出现时是「都在」，
+     * 不是谁覆盖谁（§5 R5）。
+     *
+     * <p>参数名用 {@code mq0..} 前缀，与既有 {@code :status}/{@code :ownerId} 分开：多值条件与单值
+     * 谓词可以同时存在（{@code status=POOLED&status__in=SCHEDULED,CLOSED}），同名会互相覆盖。</p>
+     *
+     * <p>列名来自 {@link #columnOf} 的 switch，用户输入只决定「取值」，永远进不了 SQL 文本。</p>
+     */
+    private String conditions(List<PoolQueryParser.Condition> conditions) {
+        if (conditions == null || conditions.isEmpty()) {
+            return "";
+        }
+        StringBuilder sql = new StringBuilder();
+        int index = 0;
+        for (PoolQueryParser.Condition condition : conditions) {
+            String param = "mq" + index++;
+            String column = columnOf(condition.field());
+            sql.append(" AND ");
+            switch (condition.op()) {
+                case IN -> {
+                    if ("domainId".equals(condition.field())) {
+                        sql.append("(r.domain_id IN (:").append(param).append(')')
+                                .append(" OR EXISTS (SELECT 1 FROM requirement_domain_rel d")
+                                .append(" WHERE d.requirement_id = r.id AND d.domain_id IN (:")
+                                .append(param).append(")))");
+                    } else {
+                        sql.append(column).append(" IN (:").append(param).append(')');
+                    }
+                }
+                case NOT_IN -> {
+                    if ("domainId".equals(condition.field())) {
+                        // NULL 语义：domain_id 为空的行既不属于任何域，也不该被「排除某些域」误删，
+                        // 判决权交给半连接（它命中才算「属于被排除的域」）。
+                        sql.append("(r.domain_id IS NULL OR r.domain_id NOT IN (:").append(param).append("))")
+                                .append(" AND NOT EXISTS (SELECT 1 FROM requirement_domain_rel d")
+                                .append(" WHERE d.requirement_id = r.id AND d.domain_id IN (:")
+                                .append(param).append("))");
+                    } else {
+                        sql.append(column).append(" NOT IN (:").append(param).append(')');
+                    }
+                }
+                case IS_NULL -> sql.append(column).append(" IS NULL");
+                case IS_NOT_NULL -> sql.append(column).append(" IS NOT NULL");
+            }
+        }
+        return sql.toString();
+    }
+
+    /** 维度 → 列：白名单在此一处收口。 */
+    private static String columnOf(String field) {
+        return switch (field) {
+            case "type" -> "r.type";
+            case "status" -> "r.status";
+            case "priority" -> "r.priority";
+            case "ownerId" -> "r.owner_user_id";
+            case "domainId" -> "r.domain_id";
+            case "vendorId" -> "r.assignee_vendor_id";
+            default -> throw new IllegalStateException("未知筛选维度：" + field);
+        };
+    }
+
+    /** 排序：字段经白名单映射到列，方向由布尔决定；次序键固定 {@code r.id DESC} 保证翻页稳定。 */
+    private static String orderBy(PoolFilter filter) {
+        String column = switch (filter.sortBy() == null ? "" : filter.sortBy()) {
+            case "createdAt" -> "r.created_at";
+            case "code" -> "r.code";
+            case "priority" -> "r.priority";
+            case "status" -> "r.status";
+            case "planEndDate" -> "r.plan_end_date";
+            case "estimateDays" -> "r.estimate_days";
+            default -> "r.updated_at";
+        };
+        return " ORDER BY " + column + (filter.sortDesc() ? " DESC" : " ASC") + ", r.id DESC";
     }
 
     private String projectPredicate() {
@@ -322,6 +401,19 @@ public class RequirementPoolQuery {
             projectScope.bind(projectScope.filter(), params);
         }
         CustomFieldFilters.bind(filter.customFilters(), "REQUIREMENT", params);
+        if (filter.conditions() != null && !filter.conditions().isEmpty()) {
+            int index = 0;
+            for (PoolQueryParser.Condition condition : filter.conditions()) {
+                if (condition.op() == PoolQueryParser.Op.IS_NULL
+                        || condition.op() == PoolQueryParser.Op.IS_NOT_NULL) {
+                    index++;
+                    continue;
+                }
+                // 列表值交给命名参数 JDBC 模板展开成 IN (?,?,...)（L9 只允许读路径单点，注释里也不写类名）；
+                // 空列表已被解析器拦掉，这里不会拼出 IN () 这种语法错误。
+                params.put("mq" + index++, condition.values());
+            }
+        }
         return params;
     }
 

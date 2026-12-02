@@ -75,6 +75,9 @@ id="toc-417-发布单据化用户测试申请--发版申请r52-新增">4.17
 <li><a href="#418-迭代增强需求挂迭代--燃尽图--资源日历r53-新增"
 id="toc-418-迭代增强需求挂迭代--燃尽图--资源日历r53-新增">4.18
 迭代增强：需求挂迭代 / 燃尽图 / 资源日历（r53 新增）</a></li>
+<li><a href="#419-需求池多字段组合查询--可保存视图r54-新增"
+id="toc-419-需求池多字段组合查询--可保存视图r54-新增">4.19
+需求池多字段组合查询 + 可保存视图（r54 新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1580,4 +1583,33 @@ S1–S8，含 teardown 双口径残留 0）。</li>
 S7 迁移与计数）。先
 <code>make platform-up &amp;&amp; make platform-seed &amp;&amp; make platform-demo-reset</code>，<code>flyway=30</code>。</p>
 <p><strong>截图</strong>：<code>docs/teamflow/demo-shots/r53-{1-detail,2-burndown,3-calendar}.png</code>。</p>
+<h2 id="419-需求池多字段组合查询--可保存视图r54-新增">4.19
+需求池多字段组合查询 + 可保存视图（r54 新增）</h2>
+<ul>
+<li>入口：需求池
+<code>/requirements</code>（右上「视图」按钮、筛选面板）。</li>
+<li>演示数据（<code>make platform-demo-reset</code>
+后）：<code>我的待评审</code>（PRIVATE，属主
+产品经理-张，<code>status=PENDING_REVIEW</code>）、<code>Q4 高风险需求</code>（SHARED，属主
+平台管理员，<code>priority=P0,P1</code> +
+<code>status=POOLED,SCHEDULED,IN_DEV</code>）。</li>
+<li>三步演示：
+<ol type="1">
+<li>打开需求池 → 筛选面板 → 状态选「已入池 + 已排期」、优先级选「P0 +
+P1」→ 列表条数与「筛选 N」徽标一致；刷新页面 URL 里的逗号串可复原。</li>
+<li>点「视图」→ 选「Q4 高风险需求」→ 顶部出现「已应用：Q4
+高风险需求」，列表 3 条；改任意筛选 →
+变成「已偏离视图」，可「保存为新视图」。</li>
+<li>复制成自己的私有视图并「设为默认」→
+下次进入需求池即按该视图筛选；「导出
+CSV」的行数与当前筛选一致（提示里会写明条数）。</li>
+</ol></li>
+<li>边界（服务端强制）：他人 PRIVATE 视图
+404（连"是否存在"都不暴露）；共享视图非属主改/删 403
+<code>NOT_VIEW_OWNER</code>；普通角色建共享 403
+<code>SHARED_VIEW_REQUIRES_ADMIN</code>；<code>status=BOGUS</code> 400
+且 <code>detail.field=status</code>（不会静默回空集）。</li>
+<li>门禁：<code>make pool-query-verify</code>（43 条，S1–S8）；截图
+<code>docs/teamflow/demo-shots/r54-{1-multifilter,2-view-dropdown,3-applied-view}.png</code>。</li>
+</ul>
 </div></body></html>

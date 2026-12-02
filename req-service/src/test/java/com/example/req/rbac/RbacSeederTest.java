@@ -34,11 +34,11 @@ class RbacSeederTest {
         int actions = ActionRegistry.actions().size();
         assertEquals(64, functions, "FUNCTION layer is the 64-cell matrix row (r51 +2: retro:view/manage)");
         assertEquals(41, pages, "MENU layer is one row per registered page (r51 +1: retrospectives)");
-        assertEquals(91, actions, "ACTION layer is one row per registered action (r53 +1: sprint_assign)");
+        assertEquals(92, actions, "ACTION layer is one row per registered action (r54 +1: pool_view_manage)");
 
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(196, rows.size(), "role " + role);
+            assertEquals(197, rows.size(), "role " + role);
             assertEquals(functions, count(rows, "FUNCTION"), "function rows of " + role);
             assertEquals(pages, count(rows, "MENU"), "menu rows of " + role);
             assertEquals(actions, count(rows, "ACTION"), "action rows of " + role);
@@ -79,7 +79,7 @@ class RbacSeederTest {
         // full 180, and a denied cell is a row carrying 'DENY'.
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(196, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
+            assertEquals(197, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
         }
         assertTrue(RbacSeeder.preset("QA").stream().anyMatch(row -> row.access().equals("DENY")),
                 "QA must carry at least one explicit DENY row");
@@ -130,16 +130,17 @@ class RbacSeederTest {
         // The three write actions the role keeps: scheduling is its job, defects are its to handle.
         assertEquals("ALLOW", single(rows, "ACTION", "req.action.schedule").access());
         assertEquals("ALLOW", single(rows, "ACTION", "defect.action.handle").access());
-        // r51 起 VENDOR_PM 多一条 submit（挂 retro:view，该角色可见复盘页）。
-        assertEquals(10, rows.stream()
+        // r51 起 VENDOR_PM 多一条 submit（挂 retro:view，该角色可见复盘页）；
+        // r54 起再多一条 pool_view_manage（挂 notification:read，该角色同样持有）。
+        assertEquals(11, rows.stream()
                         .filter(row -> row.subjectType().equals("ACTION") && row.access().equals("ALLOW"))
                         .count(),
-                "10 ACTION rows remain ALLOW (r51: retro.action.submit is allowed via retro:view)");
+                "11 ACTION rows remain ALLOW (r54: pool_view_manage via notification:read)");
         // Functional layer is untouched by the override: still the matrix cell.
         assertEquals(PermissionMatrix.accessFor("VENDOR_PM", "release:plan").name(),
                 single(rows, "FUNCTION", "release:plan").access(),
                 "the override lives on the ACTION layer only");
-        assertEquals(196, rows.size(), "the row count never moves: overrides flip a value, not a row");
+        assertEquals(197, rows.size(), "the row count never moves: overrides flip a value, not a row");
     }
 
     @Test

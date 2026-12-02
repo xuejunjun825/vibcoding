@@ -297,6 +297,8 @@ public final class DemoFixture {
             // 定义表在后。两表都只有 tenant_id，直接整表清。
             TableReset.purge("custom_field_value"),
             TableReset.purge("custom_field_def"),
+            // r54 保存视图：叶子表（只引用 tenant/user），重置后回填 2 行演示视图。
+            TableReset.purge("pool_view"),
             // r51 复盘：措施 → 关联 → 主表，必须排在 requirement / `release` 之前。
             // 三张表都有 tenant_id，直接整表清；漏掉会让 demo-reset 后旧复盘单仍指向已删需求。
             TableReset.purge("retro_action"),
@@ -454,6 +456,62 @@ public final class DemoFixture {
                     ownerId,
                     ownerId,
                     1});
+        }
+        return rows;
+    }
+
+    // ------------------------------------------------------------------ r54 保存视图
+
+    /**
+     * 演示视图夹具（DESIGN-POOL-QUERY §7）。
+     *
+     * <p>两条覆盖两个方向：<b>PRIVATE</b>（只有属主看得见的个人口径，且是默认视图）与
+     * <b>SHARED</b>（本租户共享口径，属主平台管理员）。刻意不新增需求/版本/账号——演示数据
+     * 的既有行数断言一条都不用改，视图只是「同一批需求的不同看法」。</p>
+     *
+     * <p>定义用规范化 JSON 的<b>字符串</b>而不是 map：插入是裸 SQL，与 {@code PoolViewViews}
+     * 的序列化必须逐字一致（键序 version → filters → sort → columns，filters 内按维度顺序），
+     * 否则「重置后的视图」与「用户自己存的视图」在库里长得不一样。</p>
+     */
+    public record PoolViewFixture(String name, String scope, String definition, boolean isDefault,
+                                  String ownerKey) {
+    }
+
+    public static final List<PoolViewFixture> POOL_VIEWS = List.of(
+            new PoolViewFixture("我的待评审", "PRIVATE",
+                    "{\"version\":1,\"filters\":{\"status\":[\"PENDING_REVIEW\"]},"
+                            + "\"sort\":{\"by\":\"updatedAt\",\"desc\":true},"
+                            + "\"columns\":[\"code\",\"title\",\"status\",\"priority\","
+                            + "\"ownerName\",\"updatedAt\"]}",
+                    true, "user:pm"),
+            new PoolViewFixture("Q4 高风险需求", "SHARED",
+                    "{\"version\":1,\"filters\":{\"priority\":[\"P0\",\"P1\"],"
+                            + "\"status\":[\"POOLED\",\"SCHEDULED\",\"IN_DEV\"]},"
+                            + "\"sort\":{\"by\":\"priority\",\"desc\":false},"
+                            + "\"columns\":[\"code\",\"title\",\"status\",\"priority\","
+                            + "\"ownerName\",\"planEndDate\"]}",
+                    false, "user:admin"));
+
+    /** 重置后 {@code pool_view} 应有的行数：与 {@link #POOL_VIEWS} 同源，不写第二份数字。 */
+    public static final int POOL_VIEW_COUNT = POOL_VIEWS.size();
+
+    /**
+     * {@code pool_view} 的插入行，列顺序：
+     * {@code tenant_id, owner_id, name, scope, definition, is_default}。
+     *
+     * <p>{@code created_at/updated_at/version} 交给表默认值——裸 SQL 插入没必要自己编时间戳，
+     * 让「重置出来的行」与「用户自己建的行」在时间语义上一致（都是服务端时间）。</p>
+     */
+    public static List<Object[]> poolViewRows(long tenantId, Map<String, Long> refs) {
+        List<Object[]> rows = new ArrayList<>(POOL_VIEWS.size());
+        for (PoolViewFixture fixture : POOL_VIEWS) {
+            rows.add(new Object[]{
+                    tenantId,
+                    ref(refs, fixture.ownerKey()),
+                    fixture.name(),
+                    fixture.scope(),
+                    fixture.definition(),
+                    fixture.isDefault()});
         }
         return rows;
     }

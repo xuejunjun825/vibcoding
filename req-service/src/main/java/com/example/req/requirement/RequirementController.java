@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -56,6 +57,13 @@ public class RequirementController {
     private final com.example.req.customfield.CustomFieldService customFieldService;
     /** r53 需求挂入/移出迭代：独立服务，避免把 sprint 校验塞进 1500 行的 RequirementService。 */
     private final RequirementSprintService sprintService;
+    /**
+     * r54 保存视图：{@code ?viewId=} 时把视图定义摊平成筛选参数，再与显式参数合并。
+     *
+     * <p>只在这里用，不放进 {@code RequirementPoolQuery}：查询层不该知道「视图」这个业务对象，
+     * 它只接受 {@link PoolFilter}（§5 R1 的「同一份 WHERE」靠这一点成立）。</p>
+     */
+    private final PoolViewService poolViewService;
 
     public RequirementController(RequirementService requirementService,
                                  RequirementPoolQuery poolQuery,
@@ -64,7 +72,8 @@ public class RequirementController {
                                  RequirementDomainValidator domainValidator,
                                  WbsEstimateService estimateService,
                                  com.example.req.customfield.CustomFieldService customFieldService,
-                                 RequirementSprintService sprintService) {
+                                 RequirementSprintService sprintService,
+                                 PoolViewService poolViewService) {
         this.requirementService = requirementService;
         this.poolQuery = poolQuery;
         this.export = export;
@@ -73,6 +82,7 @@ public class RequirementController {
         this.estimateService = estimateService;
         this.customFieldService = customFieldService;
         this.sprintService = sprintService;
+        this.poolViewService = poolViewService;
     }
 
     @GetMapping
@@ -80,11 +90,14 @@ public class RequirementController {
                            @RequestParam(required = false) String keyword,
                            @RequestParam(required = false) Long parentId,
                            @RequestParam(required = false) Long releaseId,
-                           @RequestParam(required = false) Long ownerId,
+                           // r54：这六个维度要接受多值（ownerId=5,6）与后缀写法（status__ne），
+                           // 因此声明成 String 交给 PoolQueryParser 统一解析；声明成 Long 会让
+                           // "5,6" 在 Spring 的类型转换阶段就 400，且 detail 里拿不到字段名。
+                           @RequestParam(required = false) String ownerId,
                            @RequestParam(required = false) String priority,
                            @RequestParam(required = false) String status,
-                           @RequestParam(required = false) Long domainId,
-                           @RequestParam(required = false) Long vendorId,
+                           @RequestParam(required = false) String domainId,
+                           @RequestParam(required = false) String vendorId,
                            @RequestParam(required = false) Long orgId,
                            @RequestParam(required = false) LocalDate dateFrom,
                            @RequestParam(required = false) LocalDate dateTo,
@@ -95,17 +108,20 @@ public class RequirementController {
                            @RequestParam(required = false) Long moduleId,
                            // r53 迭代筛选：与类型/状态/域/厂商/项目正交，null = 不按迭代筛
                            @RequestParam(required = false) Long sprintId,
+                           // r54 保存视图：给了 viewId 就把定义摊平成筛选参数（显式参数覆盖同名键）
+                           @RequestParam(required = false) Long viewId,
+                           // r54 排序：视图可带自己的排序，显式 sortBy/sortDesc 覆盖它
+                           @RequestParam(required = false) String sortBy,
+                           @RequestParam(required = false) Boolean sortDesc,
                            @RequestParam(defaultValue = "1") int page,
                            @RequestParam(defaultValue = "20") int size,
                            // 契约 §4：cf_<code> / cf_<code>__in / __gte / __lte 是动态参数名，
                            // 无法逐个声明成 @RequestParam，这里整表收下再交给服务层解析
                            // （未知 code → 400 FIELD_NOT_FOUND 也在那里判定）。
                            @RequestParam Map<String, String> allParams) {
-        Long projectKey = customFieldService.resolveProjectKey(projectId);
-        return poolQuery.page(new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
-                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, page, size,
-                projectKey, productId, moduleId,
-                customFilters(projectKey, allParams), sprintId));
+        return poolQuery.page(filter(type, keyword, parentId, releaseId, ownerId, priority, status,
+                domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, projectId, productId,
+                moduleId, sprintId, viewId, sortBy, sortDesc, page, size, allParams));
     }
 
     @GetMapping("/search")
@@ -228,11 +244,11 @@ public class RequirementController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long parentId,
             @RequestParam(required = false) Long releaseId,
-            @RequestParam(required = false) Long ownerId,
+            @RequestParam(required = false) String ownerId,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) Long domainId,
-            @RequestParam(required = false) Long vendorId,
+            @RequestParam(required = false) String domainId,
+            @RequestParam(required = false) String vendorId,
             @RequestParam(required = false) Long orgId,
             @RequestParam(required = false) LocalDate dateFrom,
             @RequestParam(required = false) LocalDate dateTo,
@@ -242,13 +258,16 @@ public class RequirementController {
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long moduleId,
             @RequestParam(required = false) Long sprintId,
+            // r54：导出与列表走同一个 filter(...)，viewId / 多值 / 排序一个都不能少——
+            // 少一个就会变成「屏幕上是 7 行、CSV 里 13 行」（§5 R1 的等式）。
+            @RequestParam(required = false) Long viewId,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) Boolean sortDesc,
             @RequestParam Map<String, String> allParams,
             HttpServletResponse response) throws IOException {
-        Long projectKey = customFieldService.resolveProjectKey(projectId);
-        PoolFilter filter = new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
-                status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, 20,
-                projectKey, productId, moduleId,
-                customFilters(projectKey, allParams), sprintId);
+        PoolFilter filter = filter(type, keyword, parentId, releaseId, ownerId, priority, status,
+                domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, projectId, productId,
+                moduleId, sprintId, viewId, sortBy, sortDesc, 1, 20, allParams);
         // 导出列 = 同一筛选口径下的生效集（契约 §5 R8：导出列顺序 === sortNo）。
         List<com.example.req.customfield.CustomFieldViews.DefView> customFieldDefs =
                 customFieldService.effective(RequirementService.BIZ_TYPE, projectId);
@@ -286,6 +305,63 @@ public class RequirementController {
     }
 
     private static final int EXPORT_BATCH = 1000;
+
+    /**
+     * 列表与导出共用的 {@link PoolFilter} 构造（§5 R1：同一份筛选、同一份 WHERE）。
+     *
+     * <p>合并顺序就是「覆盖」的语义：<b>视图定义</b>先摊平成参数 → 查询串里的显式参数覆盖同名键。
+     * 所以 {@code ?viewId=3&status=CLOSED} 得到「视图里除 status 以外的条件 + status=CLOSED」，
+     * 而不是两份条件取并集或视图完全失效。空值（{@code status=}）也算显式覆盖——它的语义是
+     * 「不筛这一维」，正是用户清空某个下拉时想要的。</p>
+     */
+    private PoolFilter filter(String type, String keyword, Long parentId, Long releaseId,
+                              String ownerId, String priority, String status, String domainId,
+                              String vendorId, Long orgId, LocalDate dateFrom, LocalDate dateTo,
+                              String view, Boolean overdue, String projectId, Long productId,
+                              Long moduleId, Long sprintId, Long viewId, String sortBy,
+                              Boolean sortDesc, int page, int size,
+                              Map<String, String> allParams) {
+        Map<String, String> raw = new LinkedHashMap<>();
+        String viewSortBy = null;
+        boolean viewSortDesc = PoolQueryParser.DEFAULT_SORT_DESC;
+        if (viewId != null) {
+            // 只读：不写库、不写审计、不刷新 updated_at（§3.2）。
+            PoolViewService.Resolution resolution = poolViewService.resolve(viewId);
+            raw.putAll(resolution.params());
+            viewSortBy = resolution.sortBy();
+            viewSortDesc = resolution.sortDesc();
+        }
+        putIfPresent(raw, "type", type);
+        putIfPresent(raw, "priority", priority);
+        putIfPresent(raw, "status", status);
+        putIfPresent(raw, "ownerId", ownerId);
+        putIfPresent(raw, "domainId", domainId);
+        putIfPresent(raw, "vendorId", vendorId);
+        if (allParams != null) {
+            raw.putAll(allParams);
+        }
+        PoolQueryParser.Parsed parsed = PoolQueryParser.parse(raw);
+
+        Long projectKey = customFieldService.resolveProjectKey(projectId);
+        String orderBy = sortBy != null && !sortBy.isBlank() ? sortBy.trim()
+                : viewSortBy == null ? PoolQueryParser.DEFAULT_SORT_BY : viewSortBy;
+        if (!PoolQueryParser.SORTABLE.contains(orderBy)) {
+            throw RequirementErrors.validation("不支持的排序字段：" + orderBy,
+                    Map.of("field", "sortBy"));
+        }
+        boolean desc = sortDesc != null ? sortDesc
+                : sortBy != null && !sortBy.isBlank() ? true : viewSortDesc;
+        return new PoolFilter(parsed.type(), keyword, parentId, releaseId, parsed.ownerId(),
+                parsed.priority(), parsed.status(), parsed.domainId(), parsed.vendorId(), orgId,
+                dateFrom, dateTo, view, overdue, page, size, projectKey, productId, moduleId,
+                customFilters(projectKey, allParams), sprintId, parsed.conditions(), orderBy, desc);
+    }
+
+    private static void putIfPresent(Map<String, String> raw, String name, String value) {
+        if (value != null) {
+            raw.put(name, value);
+        }
+    }
 
     /** {@code cf_*} → 生效集上的筛选条件；无 cf_ 参数时返回空列表（不产生任何 SQL）。 */
     private List<com.example.req.customfield.CustomFieldFilters.Filter> customFilters(

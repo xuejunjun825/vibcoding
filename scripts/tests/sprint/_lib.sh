@@ -5,7 +5,7 @@
 # 这里没有一条会改库的语句，断言引擎的计数器也由门禁脚本持有）。
 #
 # 分三层，和 releaseorder/_lib.sh 同构：
-#   1) 契约常量（唯一同步点）：§7 演示数据的编码/日期/计数、§6 的 41/64/91/196/2156、
+#   1) 契约常量（唯一同步点）：§7 演示数据的编码/日期/计数、§6 的 41/64/92/197/2167、
 #      §5.2 的默认日容量 8。这些值只在这里出现一次；Lead 调整演示数据时只改这一段。
 #   2) 无状态纯函数：JSON 取值、日期推导、数值比较、冲突匹配、变异钩子。这一层不碰
 #      HTTP/DB，因此可以被 --self-test 在无栈环境下逐条证明「改错期望值必然变红」。
@@ -57,10 +57,10 @@ SPRINT_CAPACITY_OVERRIDE_HOURS="${SPRINT_CAPACITY_OVERRIDE_HOURS:-10}"
 SPRINT_V30_FILE="${SPRINT_V30_FILE:-V30__sprint_requirement.sql}"
 SPRINT_PAGE_COUNT="${SPRINT_PAGE_COUNT:-41}"
 SPRINT_FUNCTION_COUNT="${SPRINT_FUNCTION_COUNT:-64}"
-SPRINT_ACTION_COUNT="${SPRINT_ACTION_COUNT:-91}"
+SPRINT_ACTION_COUNT="${SPRINT_ACTION_COUNT:-92}"
 SPRINT_ROLE_COUNT="${SPRINT_ROLE_COUNT:-11}"
-SPRINT_ROLE_GRANT_COUNT="${SPRINT_ROLE_GRANT_COUNT:-196}"
-SPRINT_TOTAL_GRANT_COUNT="${SPRINT_TOTAL_GRANT_COUNT:-2156}"
+SPRINT_ROLE_GRANT_COUNT="${SPRINT_ROLE_GRANT_COUNT:-197}"
+SPRINT_TOTAL_GRANT_COUNT="${SPRINT_TOTAL_GRANT_COUNT:-2167}"
 
 # 自建夹具的相对日期布局（全部相对 A 的 start_date 推导，避免硬编码 2026-11-xx）。
 #   T1 dev1 7.5h  [S, S+4]  → 1.5h/天
