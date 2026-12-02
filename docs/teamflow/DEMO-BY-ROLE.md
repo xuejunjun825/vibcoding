@@ -521,3 +521,14 @@ bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
 **门禁**：`make sprint-verify`（38 条，S1 生命周期 / S2 挂载 / S3 燃尽 / S4 日历与冲突 / S5 权限隔离 / S6 回归 / S7 迁移与计数）。先 `make platform-up && make platform-seed && make platform-demo-reset`，`flyway=30`。
 
 **截图**：`docs/teamflow/demo-shots/r53-{1-detail,2-burndown,3-calendar}.png`。
+
+## 4.19 需求池多字段组合查询 + 可保存视图（r54 新增）
+
+- 入口：需求池 `/requirements`（右上「视图」按钮、筛选面板）。
+- 演示数据（`make platform-demo-reset` 后）：`我的待评审`（PRIVATE，属主 产品经理-张，`status=PENDING_REVIEW`）、`Q4 高风险需求`（SHARED，属主 平台管理员，`priority=P0,P1` + `status=POOLED,SCHEDULED,IN_DEV`）。
+- 三步演示：
+  1. 打开需求池 → 筛选面板 → 状态选「已入池 + 已排期」、优先级选「P0 + P1」→ 列表条数与「筛选 N」徽标一致；刷新页面 URL 里的逗号串可复原。
+  2. 点「视图」→ 选「Q4 高风险需求」→ 顶部出现「已应用：Q4 高风险需求」，列表 3 条；改任意筛选 → 变成「已偏离视图」，可「保存为新视图」。
+  3. 复制成自己的私有视图并「设为默认」→ 下次进入需求池即按该视图筛选；「导出 CSV」的行数与当前筛选一致（提示里会写明条数）。
+- 边界（服务端强制）：他人 PRIVATE 视图 404（连"是否存在"都不暴露）；共享视图非属主改/删 403 `NOT_VIEW_OWNER`；普通角色建共享 403 `SHARED_VIEW_REQUIRES_ADMIN`；`status=BOGUS` 400 且 `detail.field=status`（不会静默回空集）。
+- 门禁：`make pool-query-verify`（43 条，S1–S8）；截图 `docs/teamflow/demo-shots/r54-{1-multifilter,2-view-dropdown,3-applied-view}.png`。

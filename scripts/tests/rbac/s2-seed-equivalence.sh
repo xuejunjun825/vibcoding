@@ -122,12 +122,18 @@ OVERRIDE_JOIN="LEFT JOIN (
             SELECT r.id AS role_id, 'req.action.sprint_assign' AS subject, 'ALLOW' AS access
               FROM sys_role r
              WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PRODUCT'
+            UNION ALL
+            -- r54：人人可管自己的需求池视图；该动作绑 notification:read（页面码 req.pool 不能当功能码），
+            -- PRODUCT 在该功能码上是 RESTRICTED，按 max 推导会误判，必须显式 ALLOW。
+            SELECT r.id AS role_id, 'req.action.pool_view_manage' AS subject, 'ALLOW' AS access
+              FROM sys_role r
+             WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PRODUCT'
           ) ov ON ov.role_id = m.role_id AND ov.subject = m.subject_code"
 
 log "${SEGMENT}：种子逐格等价（tenant=${T1_TENANT} id=${TENANT_ID}）"
 
 # ---------------------------------------------------------------- 1. 行数与覆盖
-check_eq "t1 授权行总数 = 2156，且每个角色 196 行" "11 196" \
+check_eq "t1 授权行总数 = 2167，且每个角色 197 行" "11 197" \
     "$(one "SELECT CONCAT(COUNT(DISTINCT role_id), ' ', MAX(c)) FROM (
              SELECT role_id, COUNT(*) AS c FROM sys_role_permission
               WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x")" \
@@ -185,14 +191,14 @@ ACTION_BAD="$(one "${EXPAND_ACTIONS}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
            AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN ov.access
                                 ELSE COALESCE(e.access, 'ALLOW') END")"
-check_eq "ACTION 1001 格逐格 == max(所需功能码)（17 条覆盖例外），不符 = 0" 0 "${ACTION_BAD}" \
+check_eq "ACTION 1012 格逐格 == max(所需功能码)（18 条覆盖例外），不符 = 0" 0 "${ACTION_BAD}" \
     "动作档位是按钮判据：一格格错就会出现「按钮亮着、点下去 403」（r17 的类）"
 
 ACTION_COMPARED="$(one "${EXPAND_ACTIONS}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'")"
-check_eq "ACTION 实际比对了 1001 格（全量，无空跑）" 1001 "${ACTION_COMPARED}" \
+check_eq "ACTION 实际比对了 1012 格（全量，无空跑）" 1012 "${ACTION_COMPARED}" \
     "86 个动作都有功能码，必须整格比对"
 
 # 3.3 覆盖例外本身也要被证明：11 条必须条条命中库里的行。命中数不足说明码写错（或角色不存在），
@@ -222,9 +228,14 @@ OVERRIDE_HIT="$(one "SELECT (
            JOIN sys_role r ON r.id = m.role_id
           WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
             AND r.code = 'PRODUCT' AND m.subject_code = 'req.action.sprint_assign'
+            AND m.access = 'ALLOW')
+      + (SELECT COUNT(*) FROM sys_role_permission m
+           JOIN sys_role r ON r.id = m.role_id
+          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
+            AND r.code = 'PRODUCT' AND m.subject_code = 'req.action.pool_view_manage'
             AND m.access = 'ALLOW')")"
-check_eq "16 条 ACTION 覆盖逐条命中（VENDOR_PM 12 DENY + 域负责人合并 1 DENY + 研发基线 1 DENY + 研发迭代挂载 1 RESTRICTED + 产品排迭代 1 ALLOW）" 16 "${OVERRIDE_HIT}" \
-    "命中 < 16：覆盖码与 sys_action 对不上（或角色行缺失），等于收写口失效"
+check_eq "17 条 ACTION 覆盖逐条命中（VENDOR_PM 12 DENY + 域负责人合并 1 DENY + 研发基线 1 DENY + 研发迭代挂载 1 RESTRICTED + 产品排迭代 1 ALLOW + 产品视图 1 ALLOW）" 17 "${OVERRIDE_HIT}" \
+    "命中 < 17：覆盖码与 sys_action 对不上（或角色行缺失），等于收写口失效"
 
 # ---------------------------------------------------------------- 4. RESTRICTED 传导
 # max() 的真正牙齿：有 DENY 就 DENY，否则有 RESTRICTED 就 RESTRICTED（不能塌成 ALLOW）。

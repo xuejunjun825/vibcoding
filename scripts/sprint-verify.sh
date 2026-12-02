@@ -113,8 +113,8 @@ SPRINT_MANIFEST=(
     "S6-2|req-service 与 deliver-service 单测均通过（Maven 用工作区内 repo）"
     "S6-3|teardown 后按 id 与按 tag 两种口径的残留都是 0"
     "S7-1|V30 只加 requirement.sprint_id 与 idx_req_sprint，无其它迁移写 sprint_id"
-    "S7-2|DB 计数：动作 91（含 sprint_assign）、页面 41、每角色 196、总授权 2156"
-    "S7-3|计数脚本已同步 2156/196（platform-demo-reset 与 rbac 测试）"
+    "S7-2|DB 计数：动作 92（含 sprint_assign）、页面 41、每角色 197、总授权 2167"
+    "S7-3|计数脚本已同步 2167/197（platform-demo-reset 与 rbac 测试）"
 )
 sp_manifest_parse
 
@@ -1088,7 +1088,7 @@ check_s7() {
     local has_action action_menu
     has_action="$(sq "SELECT COUNT(*) FROM sys_action WHERE code='req.action.sprint_assign'")"
     action_menu="$(sq "SELECT menu_code FROM sys_action WHERE code='req.action.sprint_assign' LIMIT 1")"
-    # 每角色 196：11 个角色都相等（契约 §6 的口径）
+    # 每角色 197：11 个角色都相等（契约 §6 的口径）
     local role_min role_max
     role_min="$(sq "SELECT MIN(c) FROM (SELECT COUNT(*) c FROM sys_role_permission WHERE tenant_id=${TENANT_ID} GROUP BY role_id) x")"
     role_max="$(sq "SELECT MAX(c) FROM (SELECT COUNT(*) c FROM sys_role_permission WHERE tenant_id=${TENANT_ID} GROUP BY role_id) x")"
@@ -1100,10 +1100,10 @@ check_s7() {
         && [[ "$has_action" == "1" ]]; then
         ok2=0
     fi
-    sp_ck "S7-2" "DB 计数：动作 91（含 sprint_assign）、页面 41、每角色 196、总授权 2156" "$ok2" \
+    sp_ck "S7-2" "DB 计数：动作 92（含 sprint_assign）、页面 41、每角色 197、总授权 2167" "$ok2" \
         "sys_action=${SPRINT_ACTION_COUNT} sys_menu=${SPRINT_PAGE_COUNT} 每角色=${SPRINT_ROLE_GRANT_COUNT} 租户总授权=${SPRINT_TOTAL_GRANT_COUNT} 且 sprint_assign 存在" \
         "actions=$actions menus=$menus per_role=$per_role role_max=$role_max total=$total has=$has_action menu=${action_menu:-none}" \
-        "RbacSeeder/PermissionMatrix 需同步到 91/196/2156（menu_code 契约写 req:deliver，实际 ${action_menu:-?}，见 G9）"
+        "RbacSeeder/PermissionMatrix 需同步到 92/197/2167（menu_code 契约写 req:deliver，实际 ${action_menu:-?}，见 G9）"
 
     # S7-3 计数脚本同步
     local bad="" f code_lines
@@ -1114,16 +1114,16 @@ check_s7() {
         if printf '%s\n' "$code_lines" | grep -q "2145"; then
             bad+="$f(非注释行仍断言 2145) "
         fi
-        if ! printf '%s\n' "$code_lines" | grep -qE "(2156|196)"; then
-            bad+="$f(未同步 2156/196) "
+        if ! printf '%s\n' "$code_lines" | grep -qE "(2167|197)"; then
+            bad+="$f(未同步 2167/197) "
         fi
     done
     local ok3=1
     [[ -z "$bad" ]] && ok3=0
     sp_ck "S7-3" "计数脚本已同步（不再断言 2145/195）" "$ok3" \
-        "platform-demo-reset / rbac s0 / rbac s2 都出现 2156/196 且不再出现 2145" \
+        "platform-demo-reset / rbac s0 / rbac s2 都出现 2167/197 且不再出现 2145" \
         "${bad:-all-synced}" \
-        "R53 把授权从 2145 提到 2156、每角色 195→196；旧断言会误报"
+        "R53 把授权从 2145 提到 2167、每角色 195→197；旧断言会误报"
 }
 
 # ---------------------------------------------------------------------------------

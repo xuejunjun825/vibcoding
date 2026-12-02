@@ -382,6 +382,9 @@ public class DemoResetService {
                 "SELECT COUNT(*) FROM notification WHERE tenant_id = ?", tenantId));
         counts.put("follows", db.count(
                 "SELECT COUNT(*) FROM requirement_follow WHERE tenant_id = ?", tenantId));
+        // r54：保存视图（§7 的 2 条）。缺键 = 没接进重置，门禁按同名键断言会直接红。
+        counts.put("poolViews", db.count(
+                "SELECT COUNT(*) FROM pool_view WHERE tenant_id = ?", tenantId));
         // r15：漏删的四张表纳入计数（定义数据残留曾让 /reports、/portal、/admin 带着上次门禁的痕迹）。
         counts.put("reports", db.count(
                 "SELECT COUNT(*) FROM report_definition WHERE tenant_id = ?", tenantId));
@@ -856,6 +859,18 @@ public class DemoResetService {
                     + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", row);
         }
         log.info("demo-reset: 插入演示报表 {} 张", DemoFixture.REPORT_COUNT);
+
+        // 9b) 需求池保存视图（r54 / DESIGN-POOL-QUERY §7）：1 条 PRIVATE（属主 po1、默认视图）+
+        //     1 条 SHARED（属主 admin）。与报表同样「先清后插」：pool_view 已在 DELETE_ORDER 里整表清，
+        //     上一轮用户手建的视图必须一起消失，否则演示态不可重复。
+        //
+        //     依赖顺序：两条视图都只引用 sys_user（第 0 步已插入），不引用需求——所以放在需求之后、
+        //     任何位置都安全；放在这里是因为它属于「池子的演示态」，与 9) 的报表同批插入便于阅读。
+        for (Object[] row : DemoFixture.poolViewRows(tenantId, refs)) {
+            db.insert("INSERT INTO pool_view (tenant_id, owner_id, name, scope, definition, is_default)"
+                    + " VALUES (?,?,?,?,?,?)", row);
+        }
+        log.info("demo-reset: 插入需求池视图 {} 个", DemoFixture.POOL_VIEW_COUNT);
 
         // 10) PDR 评审演示夹具（r41 / 设计 §9）：项目组 + 1 张在评单 + 6 条分类意见（含 1 条已转
         //     任务）+ 2 个附件。挂 DEMO-R-02（PDR，ORD 域），与 DEMO-PROJ-1 同域，评审人选项目组。

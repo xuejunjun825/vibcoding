@@ -163,6 +163,23 @@ public final class PermissionRouteTable {
         // 否则挂载会退化成「有 req.pool 页面权限就能改归属」。
         rules.add(rule("PUT", "^/requirements/\\d+/sprint$",
                 action("req.pool", "req.action.sprint_assign")));
+        // r54 保存视图（DESIGN-POOL-QUERY §4 / §6）。必须排在末尾 `^/requirements.*$` 兜底之前：
+        // 两条写端点挂动作码 req.action.pool_view_manage，落到兜底就退化成「有需求池页面权限
+        // 就能建/删别人的共享视图」。读端点只要页面权限——视图的行级可见性（他人 PRIVATE 404、
+        // 跨租户 404）由 PoolViewService 判定，路由表看不见行。
+        //
+        // 正则不重叠但顺序仍有讲究：`/views/\d+/default` 比 `/views/\d+` 更具体，先写能让人
+        // 一眼看出「设默认是一条独立端点」；若将来把后者放宽成 `/views/.*`，先写的这条仍然生效。
+        rules.add(rule("GET", "^/requirements/views$", page("req.pool")));
+        rules.add(rule("GET", "^/requirements/views/\\d+$", page("req.pool")));
+        rules.add(rule("POST", "^/requirements/views$",
+                action("req.pool", "req.action.pool_view_manage")));
+        rules.add(rule("PUT", "^/requirements/views/\\d+/default$",
+                action("req.pool", "req.action.pool_view_manage")));
+        rules.add(rule("PUT", "^/requirements/views/\\d+$",
+                action("req.pool", "req.action.pool_view_manage")));
+        rules.add(rule("DELETE", "^/requirements/views/\\d+$",
+                action("req.pool", "req.action.pool_view_manage")));
         rules.add(rule("PUT", "^/requirements/\\d+$", page("req.pool")));
         rules.add(rule("PATCH", "^/requirements/\\d+$", page("req.pool")));
         rules.add(rule("DELETE", "^/requirements/\\d+$", page("req.pool")));

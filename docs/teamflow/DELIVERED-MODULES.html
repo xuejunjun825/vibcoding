@@ -94,6 +94,9 @@ id="toc-23-发布单据化用户测试申请--发版申请r52">23.
 发布单据化：用户测试申请 / 发版申请（r52）</a></li>
 <li><a href="#24-迭代增强r53" id="toc-24-迭代增强r53">24.
 迭代增强（r53）</a></li>
+<li><a href="#25-需求池多字段组合查询--可保存视图r54"
+id="toc-25-需求池多字段组合查询--可保存视图r54">25. 需求池多字段组合查询
++ 可保存视图（r54）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1420,5 +1423,31 @@ RESTRICTED：可挂自己负责的需求）。</li>
 704·451·1001 / Flyway <strong>30</strong>。</li>
 <li><strong>门禁</strong>：<code>make sprint-verify</code>（38 条
 S1–S7），单测 req 678 + deliver 91；既有 18 套门禁全部保持绿。</li>
+</ul>
+<h2 id="25-需求池多字段组合查询--可保存视图r54">25. 需求池多字段组合查询
++ 可保存视图（r54）</h2>
+<ul>
+<li>迁移 V31 建
+<code>pool_view</code>（<code>uk_pool_view_name (tenant_id, owner_id, name)</code>、<code>idx_pool_view_owner</code>、<code>idx_pool_view_scope</code>；无
+FK）。</li>
+<li>多值/运算符：<code>status=POOLED,SCHEDULED</code>、<code>__in</code>、<code>__ne</code>、<code>__isnull</code>（<code>PoolQueryParser</code>，解析器同时服务列表、导出与视图应用）；<code>ALL/ANY/*</code>
+视为不过滤；<code>status/priority/type</code> 白名单校验（400 +
+<code>detail.field</code> + <code>allowed[]</code>），状态白名单含终态
+<code>CLOSED/ACCEPTED_CLOSED/DONE</code>。</li>
+<li>视图：<code>GET/POST /requirements/views</code>、<code>GET/PUT/DELETE /requirements/views/{id}</code>、<code>PUT /requirements/views/{id}/default</code>；<code>?viewId=</code>
+应用（显式参数覆盖）；<code>definition</code>
+规范形（filters/sort/columns，列白名单 28 列，未知列裁剪、未知键 400
+<code>INVALID_VIEW_DEFINITION</code>）；审计
+<code>POOL_VIEW_CREATE/UPDATE/DELETE/DEFAULT</code>。</li>
+<li>权限：新动作 <code>req.action.pool_view_manage</code>（menu
+<code>req.pool</code>、功能码 <code>notification:read</code>，11 角色
+ALLOW，PRODUCT 需显式覆盖）；视图私有/共享隔离在服务层。</li>
+<li>计数：页 41 / 功能码 64 / 动作 92 / 每角色 197 / 授权 2167 / ACTION
+格 1012 / Flyway 31。</li>
+<li>门禁：<code>make pool-query-verify</code> 43 条（S1 多值、S2
+运算符、S3 视图 CRUD、S4 应用视图、S5 同源、S6 隔离、S7 审计与默认、S8
+自检）；既有 19 套保持全绿；单测 736。</li>
+<li>执行方式：离线 Agent Teams（TeamFlow 宿主 <code>subagents</code>
+注册表为空）。</li>
 </ul>
 </div></body></html>

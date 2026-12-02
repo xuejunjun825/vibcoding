@@ -71,3 +71,5 @@
 - 需求产物：`docs/teamflow/<yyyyMMdd-rN-slug>/`（创建后不可变、不升版）。
 - 跨需求架构文档：`docs/teamflow/architecture/ARCHITECTURE.md`（模块契约、脚本契约、版本矩阵、验收映射）。
 - 脚手架入口：`README.md` 的“从零到绿灯”五条命令；`make dev-up / verify / test-negative / dev-down`（加静态门禁 `make lint`）为唯一验证路径。
+
+- 需求池多字段组合查询 + 视图（r54，2026-12-02）：`PoolQueryParser` 统一解析「多值 IN / `__in` / `__ne` / `__isnull`」并做枚举白名单校验（`type/priority/status`，状态含终态 `CLOSED/ACCEPTED_CLOSED/DONE`），`ALL/ANY/*` 当「不过滤」哨兵；`pool_view`（V31）两档 `PRIVATE/SHARED`，`?viewId=` 只读应用、显式参数覆盖，列表/导出/viewId 共用同一 `PoolFilter`（导出行数 == totalElements 由门禁断言）。计数：动作 92、每角色 197、授权 2167、ACTION 格 1012、Flyway 31。三条教训：①`StateTables.statuses()` 只给非终态，筛终态要自己补；②前端「全部」档会带 `status=ALL`，后端不认就会把整页打成 400；③门禁断言先自证方向（S6-2 曾写成「包含即通过」），否则绿灯毫无意义。

@@ -18,12 +18,29 @@ import com.example.req.customfield.CustomFieldFilters;
  * @param customFilters r50 自定义字段筛选（{@code cf_<code>} 已解析成「字段 + 运算符 + 值」）
  * @param sprintId  r53 迭代筛选（{@code GET /requirements?sprintId=}），null 表示不按迭代筛；
  *                  与类型/状态/域/厂商/项目正交
+ * @param conditions r54 多值/运算符条件（{@code status=A,B} / {@code priority__ne=P0} /
+ *                  {@code __isnull=false}）；与上面六个单值分量 AND 叠加，不互相覆盖（§5 R5）
+ * @param sortBy    r54 排序字段（白名单见 {@link PoolQueryParser#SORTABLE}）；默认 {@code updatedAt}
+ * @param sortDesc  r54 是否倒序；默认 true（与 r54 之前池子的「最近更新在前」一致）
  */
 public record PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
                          String priority, String status, Long domainId, Long vendorId, Long orgId,
                          LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
                          int page, int size, Long projectId, Long productId, Long moduleId,
-                         List<CustomFieldFilters.Filter> customFilters, Long sprintId) {
+                         List<CustomFieldFilters.Filter> customFilters, Long sprintId,
+                         List<PoolQueryParser.Condition> conditions, String sortBy, boolean sortDesc) {
+
+    /** 兼容构造：r53 的 21 参调用方不传多值条件/排序（默认无后缀条件、最近更新在前）。 */
+    public PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
+                      String priority, String status, Long domainId, Long vendorId, Long orgId,
+                      LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
+                      int page, int size, Long projectId, Long productId, Long moduleId,
+                      List<CustomFieldFilters.Filter> customFilters, Long sprintId) {
+        this(type, keyword, parentId, releaseId, ownerId, priority, status, domainId, vendorId,
+                orgId, dateFrom, dateTo, view, overdue, page, size, projectId, productId, moduleId,
+                customFilters, sprintId, List.of(), PoolQueryParser.DEFAULT_SORT_BY,
+                PoolQueryParser.DEFAULT_SORT_DESC);
+    }
 
     /**
      * 兼容构造：r50 的 20 参调用方（以及所有既有单测）不按迭代筛。
@@ -71,6 +88,8 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
 
     public PoolFilter {
         customFilters = customFilters == null ? List.of() : List.copyOf(customFilters);
+        conditions = conditions == null ? List.of() : List.copyOf(conditions);
+        sortBy = sortBy == null || sortBy.isBlank() ? PoolQueryParser.DEFAULT_SORT_BY : sortBy.trim();
         type = blankToNull(type);
         keyword = blankToNull(keyword);
         priority = blankToNull(priority);
@@ -99,7 +118,8 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
     public PoolFilter forExport() {
         return new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority, status,
                 domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, MAX_SIZE,
-                projectId, productId, moduleId, customFilters, sprintId);
+                projectId, productId, moduleId, customFilters, sprintId, conditions, sortBy,
+                sortDesc);
     }
 
     private static String blankToNull(String value) {

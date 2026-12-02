@@ -303,3 +303,13 @@
 - **权限**：新动作 `req.action.sprint_assign`（menu `req.pool`）；`RbacSeeder` 新增 `ACTION_RESTRICT_OVERRIDES`（DEV → RESTRICTED：可挂自己负责的需求）。
 - **计数**：页 41 / 功能码 64 / 动作 **91** / 每角色 **196** / 授权 **2156** / 分布 704·451·1001 / Flyway **30**。
 - **门禁**：`make sprint-verify`（38 条 S1–S7），单测 req 678 + deliver 91；既有 18 套门禁全部保持绿。
+
+## 25. 需求池多字段组合查询 + 可保存视图（r54）
+
+- 迁移 V31 建 `pool_view`（`uk_pool_view_name (tenant_id, owner_id, name)`、`idx_pool_view_owner`、`idx_pool_view_scope`；无 FK）。
+- 多值/运算符：`status=POOLED,SCHEDULED`、`__in`、`__ne`、`__isnull`（`PoolQueryParser`，解析器同时服务列表、导出与视图应用）；`ALL/ANY/*` 视为不过滤；`status/priority/type` 白名单校验（400 + `detail.field` + `allowed[]`），状态白名单含终态 `CLOSED/ACCEPTED_CLOSED/DONE`。
+- 视图：`GET/POST /requirements/views`、`GET/PUT/DELETE /requirements/views/{id}`、`PUT /requirements/views/{id}/default`；`?viewId=` 应用（显式参数覆盖）；`definition` 规范形（filters/sort/columns，列白名单 28 列，未知列裁剪、未知键 400 `INVALID_VIEW_DEFINITION`）；审计 `POOL_VIEW_CREATE/UPDATE/DELETE/DEFAULT`。
+- 权限：新动作 `req.action.pool_view_manage`（menu `req.pool`、功能码 `notification:read`，11 角色 ALLOW，PRODUCT 需显式覆盖）；视图私有/共享隔离在服务层。
+- 计数：页 41 / 功能码 64 / 动作 92 / 每角色 197 / 授权 2167 / ACTION 格 1012 / Flyway 31。
+- 门禁：`make pool-query-verify` 43 条（S1 多值、S2 运算符、S3 视图 CRUD、S4 应用视图、S5 同源、S6 隔离、S7 审计与默认、S8 自检）；既有 19 套保持全绿；单测 736。
+- 执行方式：离线 Agent Teams（TeamFlow 宿主 `subagents` 注册表为空）。
