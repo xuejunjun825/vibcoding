@@ -507,6 +507,12 @@ export interface ReleaseRow {
   endDate?: string
   plannedReleaseDate?: string
   gateMode?: 'STRICT' | 'LOOSE'
+  /**
+   * r52：涉互联互通。打开后生产发版单必须上传联调报告（R4）。
+   * 服务端 ReleaseView 目前尚未回传该字段（契约缺口，已在上线汇报中列出）：
+   * 缺失时开关按「未开启」渲染并标注字段缺失，避免把 undefined 显示成关闭的既成事实。
+   */
+  interconnect?: boolean | null
   /** 发布等级（r30）：常规/紧急/回滚决定审批链槽位 */
   releaseLevel?: ReleaseLevel | null
   releaseLevelLabel?: string | null
@@ -713,10 +719,26 @@ export type DeployOrderStatus =
   | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'REJECTED'
+  /** r52 R7：用户测试单登记 PASS 后的终态（生产发版单只认这一态） */
+  | 'EXECUTED'
   | 'EXECUTING'
   | 'SUCCESS'
   | 'FAILED'
   | 'ROLLED_BACK'
+
+/** r52 单据类型：用户测试申请（准生产）/ 生产发版申请（生产） */
+export type DeployOrderType = 'USER_TEST' | 'PROD_RELEASE'
+
+/**
+ * r52 R3 提交时间窗（详情页只读提示，真正的闸门在服务端）。
+ * 计划日取 release.plannedReleaseDate，为空回退 endDate（契约 §5 R3）。
+ */
+export interface DeploySubmitWindow {
+  plannedDate?: string | null
+  mustSubmitBefore?: string | null
+  /** 按今天算已经超过最晚提交日 */
+  late?: boolean
+}
 
 export interface AdmissionSnapshot {
   items: GateItem[]
@@ -750,6 +772,20 @@ export interface DeployOrderRow {
   ownerId?: number
   ownerName?: string
   createdAt?: string
+  /** r52：老单（V28 之前）为 null，前端不得猜成某个类型 */
+  orderType?: DeployOrderType | null
+  /** r52：生产发版单的「目标环境」；服务端行里只有 env，详情才有 targetEnv */
+  targetEnv?: string | null
+  /** r52 两段式：本单固化的用户测试单 id */
+  userTestOrderId?: number | null
+  /**
+   * r52 两段式：被引用用户测试单的当前状态。
+   * 列表接口（契约 §4）目前只回 orderType/userTestOrderId/interopRequired，
+   * 该字段缺失时列表按「已关联待确认」展示，不编造「已验证」。
+   */
+  userTestStatus?: string | null
+  /** r52 R4：版本 interconnect=true 且本单为生产发版单时为 true */
+  interopRequired?: boolean
 }
 
 export interface DeployOrderDetail extends DeployOrderRow {
@@ -778,6 +814,10 @@ export interface DeployOrderDetail extends DeployOrderRow {
     note?: string
     defectId?: number | null
   } | null
+  /** r52 R4：联调报告附件 id（挂在本单 biz_type='DEPLOY_ORDER' 下） */
+  interopReportAttachmentId?: number | null
+  /** r52 R3：计划日缺失时为 null（服务端跳过时间窗） */
+  submitWindow?: DeploySubmitWindow | null
 }
 
 /** POST `/deploy-orders/{id}/submit` 的返回；NO-GO 未确认时抛 409 NO_GO_CONFIRM_REQUIRED */

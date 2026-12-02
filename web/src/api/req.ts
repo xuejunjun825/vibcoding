@@ -14,8 +14,6 @@ import type {
   ApprovalTodoRow,
   AttachmentRow,
   CreateRequirementPayload,
-  DeployOrderDetail,
-  DeployOrderRow,
   DeploySubmitResult,
   EstimateCreated,
   FlowSnapshot,
@@ -362,33 +360,11 @@ export function addMilestone(
 
 /* ---------------- 发布单 ---------------- */
 
-export function listDeployOrders(params: {
-  releaseId?: number | string
-  env?: string
-  status?: string
-  page?: number
-  size?: number
-}): Promise<PageResponse<DeployOrderRow>> {
-  return http.get<PageResponse<DeployOrderRow>>(`${REQ}/deploy-orders`, params)
-}
-
-export function createDeployOrder(payload: {
-  releaseId: number
-  env: string
-  windowStart: string
-  windowEnd: string
-  artifactVersion: string
-  steps?: unknown
-  rollbackPlan?: string
-  impact?: string
-  ownerId?: number
-}): Promise<DeployOrderRow> {
-  return http.post<DeployOrderRow>(`${REQ}/deploy-orders`, payload)
-}
-
-export function getDeployOrder(id: number | string): Promise<DeployOrderDetail> {
-  return http.get<DeployOrderDetail>(`${REQ}/deploy-orders/${id}`)
-}
+/**
+ * r52 起发布单的列表/新建/详情统一在 `@/api/deploy`（含 orderType/targetEnv 与时间窗），
+ * 这里保留同名再导出，避免既有页面（质量门详情等）改 import 路径。
+ */
+export { createDeployOrder, getDeployOrder, listDeployOrders } from './deploy'
 
 /** 快照轮次（升序）：只读证据，没有写/删路由 */
 export function getDeployFlowSnapshots(id: number | string): Promise<FlowSnapshotSummary[]> {

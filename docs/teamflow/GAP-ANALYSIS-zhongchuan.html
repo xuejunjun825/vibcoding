@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中船物资「项目管理软件需求」对标分析</title>
+<title>GAP-ANALYSIS-zhongchuan</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -147,15 +147,16 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 </tr>
 <tr>
 <td><strong>C</strong></td>
-<td><strong>复盘（复盘单 / 改进措施闭环）完全没做</strong></td>
+<td><del>复盘完全没做</del>
+<strong>已交付（R51，2026-12-02）</strong></td>
 <td>复盘 5
 条（触发条件、类型、字段扩展、闭环跟踪与升级、与需求双向）</td>
 <td>全新模块，独立一轮</td>
 </tr>
 <tr>
 <td><strong>D</strong></td>
-<td><strong>发布是"准入检查 +
-环境台账"，不是"单据化发布流程"</strong></td>
+<td><del>发布是"准入检查+环境台账"，不是"单据化发布流程"</del>
+<strong>已交付（R52，2026-12-02）</strong></td>
 <td>发布 §2 条件必填、§3 提交时间校验、§4 表单字段自定义、§8
 两段式发布（用户测试申请→准生产 / 发版申请→生产）</td>
 <td>现有 <code>deploy_order</code> 有
@@ -163,15 +164,21 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 </tr>
 </tbody>
 </table>
-<p><strong>本轮之后的进度（2026-12-02）</strong>：C 已由 R51
-交付（<code>retrospective</code> 三表、PHASE/INCIDENT
+<p><strong>本轮之后的进度（2026-12-02）</strong>：D 已由 R52
+交付（<code>deploy_order.order_type</code>
+两张独立单据、<code>REQ_USER_TEST</code>/<code>REQ_PROD_RELEASE</code>
+两条审批链、两段式前置、提交时间窗、涉互联互通强制联调报告、<code>DEPLOY_*</code>
+两个自定义字段 bizType、<code>make release-order-verify</code> 32
+条）；C 已由 R51 交付（<code>retrospective</code> 三表、PHASE/INCIDENT
 两类、五段正文、措施闭环与到期提醒升级、需求/版本双向反查、<code>make retro-verify</code>
 48 条）；A 已由 R50
 交付（<code>custom_field_def</code>/<code>custom_field_value</code>、6
 bizType × 7
 valueType、项目级覆盖、列表/详情/导出/筛选四处同源、<code>make custom-field-verify</code>
 46 条）；B 已由 R49 交付（项目组→项目→产品/模块 +
-<code>X-Project-Id</code> 项目级隔离）。剩余 D（发布单据化）。</p>
+<code>X-Project-Id</code> 项目级隔离）。<strong>P0/P1 缺口 A–D
+已全部闭环</strong>；剩余为 P1 中的「迭代增强 / 需求池多字段查询 /
+测试遗留缺陷登记」等中等项。</p>
 <p>另外三块中等缺口：<strong>迭代</strong>（需求↔︎迭代直接关联、燃尽图、资源日历与冲突）、<strong>需求池查询</strong>（任意字段组合、按项目组看模块）、<strong>测试遗留缺陷登记措施</strong>。</p>
 <h2 id="2-逐条对照">2. 逐条对照</h2>
 <h3 id="21-工作台--看板总览8-条">2.1 工作台 / 看板总览（8 条）</h3>
@@ -713,11 +720,16 @@ OPEN/DONE/VERIFIED、到期升级）</li>
 迭代完成自动汇总（完成率/遗留缺陷/工时） <strong>P1-2
 需求可见性与查询</strong>：按需求类型分级可见范围（如"只让他看研发需求"）+
 需求池按项目组看模块 + 多条件查询（依赖 P0-1） <strong>P1-3
-发布单据化</strong>：按环境分两类单据（<code>USER_TEST</code> 准生产 /
-<code>RELEASE</code> 生产）各自审批链 +
-<strong>条件必填</strong>（涉互联互通必传联调报告，缺失 400）+
-<strong>提交时间校验</strong>（≤ 计划发版前 1 天 / 3 天，违者 409
-<code>SUBMIT_TOO_LATE</code>） <strong>P1-4
+发布单据化</strong>（✅ 已交付
+R52）：按环境分两类单据（<code>USER_TEST</code> 准生产 /
+<code>PROD_RELEASE</code> 生产）各自审批链（<code>REQ_USER_TEST</code>
+单级 QA 会签 / <code>REQ_PROD_RELEASE</code> 两级 PMO→管理员）+
+<strong>条件必填</strong>（涉互联互通必传联调报告，缺失 409
+<code>INTEROP_REPORT_REQUIRED</code>）+ <strong>提交时间校验</strong>（≤
+计划发版前 3 天 / 1 天，违者 409 <code>SUBMIT_WINDOW_EXCEEDED</code>）+
+两段式前置（生产单需 <code>USER_TEST</code> 单 <code>EXECUTED</code> 且
+<code>PASS</code>，否则 409 <code>USER_TEST_REQUIRED</code>）
+<strong>P1-4
 测试补强</strong>：缺陷状态可配置（状态机模板，不改既有数据语义）+
 缺陷关联迭代 + 遗留缺陷「处置措施」字段（发版前必填）+ 用例批量评审</p>
 <h3 id="p2--增强可选2-组">P2 —— 增强/可选（2 组）</h3>

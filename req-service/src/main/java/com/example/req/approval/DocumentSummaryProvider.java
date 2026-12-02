@@ -18,6 +18,11 @@ public interface DocumentSummaryProvider {
     /** 归属的单据类型，如 {@code REQ_REVIEW} / {@code RELEASE}。 */
     String bizType();
 
+    /** 是否处理该 bizType（r52：一个单据域可能对应多条审批链）；默认按 {@link #bizType()} 单值匹配。 */
+    default boolean handles(String bizType) {
+        return bizType() != null && bizType().equals(bizType);
+    }
+
     Map<String, Object> attributes(long tenantId, long bizId);
 
     Map<String, Object> summary(long tenantId, long bizId, long viewerId);

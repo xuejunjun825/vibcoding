@@ -32,7 +32,12 @@ public final class CustomFieldRules {
     public static final Set<String> BIZ_TYPES = Set.of(
             "REQUIREMENT", "DEFECT", "TASK", "TEST_CASE", "RELEASE", "DEPLOY_ORDER",
             // r51：复盘单的自定义字段（bizType=RETROSPECTIVE，契约 §7 的 retro_impact_level）。
-            "RETROSPECTIVE");
+            "RETROSPECTIVE",
+            // r52：发布单据化后两类单据各有自己的必填集（biz_id = deploy_order.id）。
+            // 与 DEPLOY_ORDER 的区别：DEPLOY_ORDER 是 r50 的通用发布单类型（历史值，不删），
+            // 这两类是「按单据类型挂字段」的新口径——用户测试单/test_scope、生产单/rollback_contact
+            // 各自必填互不污染，提交时按 order_type 选一类校验。
+            "DEPLOY_USER_TEST", "DEPLOY_PROD_RELEASE");
 
     /** 支持的字段类型（契约 §3.1）。 */
     public static final Set<String> VALUE_TYPES = Set.of(

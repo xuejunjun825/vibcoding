@@ -56,7 +56,7 @@ public class FlowBindingService {
         this.audit = audit;
     }
 
-    /** 恒 6 条：RELEASE×3 + REQ_DEPLOY×3，未绑定槽的 definitionId=null（前端显示「按默认」）。 */
+    /** 恒 12 条：RELEASE×3 + REQ_DEPLOY×3 + REQ_USER_TEST×3 + REQ_PROD_RELEASE×3，未绑定槽的 definitionId=null（前端显示「按默认」）。 */
     @Transactional(readOnly = true)
     public List<FlowChainViews.BindingSlot> slots(long tenantId) {
         // 路由表已把 /admin/flow-bindings 收进 workflow:manage（AC-6），这里再守一道：
@@ -66,14 +66,11 @@ public class FlowBindingService {
         for (FlowBindingEntity row : repository.findByTenantIdOrderByBizTypeAscReleaseLevelAsc(tenantId)) {
             bound.put(key(row.getBizType(), row.getReleaseLevel()), row);
         }
-        List<WorkflowVersion> allRelease = definitions.findByTenantIdAndBizTypeOrderByVersionDesc(
-                tenantId, FlowChainSeedService.BIZ_RELEASE);
-        List<WorkflowVersion> allDeploy = definitions.findByTenantIdAndBizTypeOrderByVersionDesc(
-                tenantId, FlowChainSeedService.BIZ_REQ_DEPLOY);
-        List<FlowChainViews.BindingSlot> slots = new ArrayList<>(6);
-        for (String bizType : List.of(FlowChainSeedService.BIZ_RELEASE, FlowChainSeedService.BIZ_REQ_DEPLOY)) {
-            List<WorkflowVersion> candidates = FlowChainSeedService.BIZ_RELEASE.equals(bizType)
-                    ? allRelease : allDeploy;
+        Map<String, List<WorkflowVersion>> candidatesByBizType = new HashMap<>();
+        List<FlowChainViews.BindingSlot> slots = new ArrayList<>(12);
+        for (String bizType : FlowChainSeedService.SLOT_BIZ_TYPES) {
+            List<WorkflowVersion> candidates = candidatesByBizType.computeIfAbsent(bizType,
+                    type -> definitions.findByTenantIdAndBizTypeOrderByVersionDesc(tenantId, type));
             for (String level : ReleaseLevel.ALL) {
                 FlowBindingEntity row = bound.get(key(bizType, level));
                 WorkflowVersion definition = row == null
@@ -278,7 +275,8 @@ public class FlowBindingService {
     private static String requireBizType(String bizType) {
         if (!FlowChainSeedService.supportsBizType(bizType)) {
             throw new ApprovalException(400, "BINDING_INVALID",
-                    "不支持的单据类型：" + bizType + "（只支持 RELEASE / REQ_DEPLOY）",
+                    "不支持的单据类型：" + bizType
+                            + "（只支持 RELEASE / REQ_DEPLOY / REQ_USER_TEST / REQ_PROD_RELEASE）",
                     Map.of("field", "bizType", "value", bizType == null ? "" : bizType));
         }
         return bizType;

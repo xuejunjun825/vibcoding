@@ -36,6 +36,39 @@ public final class DeployErrors {
     /** 409 的处置提示：给人和给前端的下一步，而不是一句"未通过"。 */
     private static final String PLAN_NOT_APPROVED_HINT = "先提交评审并批准计划，或从发布单移除该需求后重试";
 
+    // ---- r52 发布单据化（契约 §5 R1–R4/R7）的机器码。detail 里 null 键会被 ApiException 丢弃，
+    // 所以"没有用户测试单"用 status 缺失表达，而不是 status:null（前端拿 has() 判存在即可）。 ----
+
+    /** 400：单据类型只能是 USER_TEST / PROD_RELEASE。 */
+    public static final String INVALID_ORDER_TYPE = "INVALID_ORDER_TYPE";
+
+    /** 400：目标环境与单据类型不匹配（R1）。detail {orderType, env, allowed[]}。 */
+    public static final String INVALID_TARGET_ENV = "INVALID_TARGET_ENV";
+
+    /** 409：单据类型创建后不可改（R1）。 */
+    public static final String IMMUTABLE_ORDER_TYPE = "IMMUTABLE_ORDER_TYPE";
+
+    /** 409：生产发版单缺少已通过的用户测试单（R2）。 */
+    public static final String USER_TEST_REQUIRED = "USER_TEST_REQUIRED";
+
+    /** 409：该用户测试单已被另一张生产发版单使用（R2）。 */
+    public static final String USER_TEST_ALREADY_USED = "USER_TEST_ALREADY_USED";
+
+    /** 409：超过最晚提交日（R3）。 */
+    public static final String SUBMIT_WINDOW_EXCEEDED = "SUBMIT_WINDOW_EXCEEDED";
+
+    /** 409：版本要求联调但生产发版单没有联调报告（R4）。 */
+    public static final String INTEROP_REPORT_REQUIRED = "INTEROP_REPORT_REQUIRED";
+
+    /** 409：用户测试单一旦被生产单引用就不可替换（R8）。 */
+    public static final String IMMUTABLE_USER_TEST_LINK = "IMMUTABLE_USER_TEST_LINK";
+
+    /** 409：只有用户测试单可以登记用户测试结果（R7）。 */
+    public static final String NOT_USER_TEST_ORDER = "NOT_USER_TEST_ORDER";
+
+    /** 400：用户测试结果只能是 PASS / FAIL（R7）。 */
+    public static final String INVALID_USER_TEST_RESULT = "INVALID_USER_TEST_RESULT";
+
     private DeployErrors() {
     }
 
@@ -94,8 +127,12 @@ public final class DeployErrors {
     public static final class ApprovalNotConfiguredException extends ApiException {
 
         public ApprovalNotConfiguredException(String detail) {
-            super(400, APPROVAL_NOT_CONFIGURED, detail,
-                    Map.of("bizType", DeployOrderService.APPROVAL_BIZ_TYPE));
+            this(DeployOrderService.APPROVAL_BIZ_TYPE, detail);
+        }
+
+        /** r52：按单据类型报对应的链（REQ_DEPLOY / REQ_USER_TEST / REQ_PROD_RELEASE）。 */
+        public ApprovalNotConfiguredException(String bizType, String detail) {
+            super(400, APPROVAL_NOT_CONFIGURED, detail, Map.of("bizType", bizType));
         }
     }
 
@@ -144,6 +181,11 @@ public final class DeployErrors {
                 Map.of("reason", reason == null ? "" : reason));
     }
 
+    public static ApprovalNotConfiguredException approvalNotConfigured(String bizType) {
+        return new ApprovalNotConfiguredException(bizType,
+                "没有匹配的已发布审批流程（bizType=" + bizType + "），请先在审批流配置中发布对应流程");
+    }
+
     public static ApprovalNotConfiguredException approvalNotConfigured() {
         return new ApprovalNotConfiguredException(
                 "没有匹配的已发布审批流程（bizType=" + DeployOrderService.APPROVAL_BIZ_TYPE + "），"
@@ -175,5 +217,119 @@ public final class DeployErrors {
 
     public static ApiException forbidden(String message) {
         return RequirementErrors.forbidden(message);
+    }
+
+    // ---- r52 工厂：detail 形状即契约 §5，测试按 detail 断言，不靠文案 ----
+
+    public static ApiException invalidOrderType(String raw) {
+        return new ApiException(400, INVALID_ORDER_TYPE,
+                "单据类型只能是 USER_TEST / PROD_RELEASE",
+                Map.of("orderType", raw == null ? "" : raw,
+                        "allowed", List.of(DeployOrderService.ORDER_TYPE_USER_TEST,
+                                DeployOrderService.ORDER_TYPE_PROD_RELEASE)));
+    }
+
+    public static ApiException invalidTargetEnv(String orderType, String env, List<String> allowed) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("orderType", orderType);
+        detail.put("env", env == null ? "" : env);
+        detail.put("allowed", allowed == null ? List.of() : allowed);
+        return new ApiException(400, INVALID_TARGET_ENV,
+                "目标环境 " + (env == null ? "" : env) + " 不适用于 " + orderType
+                        + " 单据（允许：" + String.join(" / ", allowed == null ? List.of() : allowed) + "）",
+                detail);
+    }
+
+    public static ApiException immutableOrderType(String current, String requested) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("orderType", current);
+        detail.put("requested", requested);
+        return new ApiException(409, IMMUTABLE_ORDER_TYPE,
+                "单据类型创建后不可修改（当前 " + current + "）", detail);
+    }
+
+    public static ApiException userTestRequired(Long userTestOrderId, String status, String executionResult) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        if (userTestOrderId != null) {
+            detail.put("userTestOrderId", userTestOrderId);
+        }
+        if (status != null) {
+            detail.put("status", status);
+        }
+        if (executionResult != null) {
+            detail.put("executionResult", executionResult);
+        }
+        if (detail.isEmpty()) {
+            // 一张候选都没有时，契约 §5 的三个键全为空；补一句怎么办，避免 detail 序列化成 null。
+            detail.put("hint", "先在版本内建一张用户测试单，登记执行通过（EXECUTED + PASS）后再提交本单");
+        }
+        return new ApiException(409, USER_TEST_REQUIRED,
+                "生产发版单必须先有一张已执行通过（EXECUTED + PASS）的用户测试单", detail);
+    }
+
+    public static ApiException userTestAlreadyUsed(Long userTestOrderId, Long usedByOrderId, String usedByOrderCode) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("userTestOrderId", userTestOrderId);
+        if (usedByOrderId != null) {
+            detail.put("usedByOrderId", usedByOrderId);
+        }
+        if (usedByOrderCode != null) {
+            detail.put("usedByOrderCode", usedByOrderCode);
+        }
+        return new ApiException(409, USER_TEST_ALREADY_USED,
+                "该用户测试单已被生产发版单 " + (usedByOrderCode == null ? "" : usedByOrderCode + " ")
+                        + "使用，一张用户测试单只能支撑一张生产单", detail);
+    }
+
+    public static ApiException submitWindowExceeded(String orderType, java.time.LocalDate plannedDate,
+                                                    java.time.LocalDate mustSubmitBefore,
+                                                    java.time.LocalDate now) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("orderType", orderType);
+        detail.put("plannedDate", plannedDate == null ? null : plannedDate.toString());
+        detail.put("mustSubmitBefore", mustSubmitBefore == null ? null : mustSubmitBefore.toString());
+        detail.put("now", now == null ? null : now.toString());
+        return new ApiException(409, SUBMIT_WINDOW_EXCEEDED,
+                orderType + " 单据最晚须在 " + mustSubmitBefore + " 前提交（计划日 " + plannedDate + "）", detail);
+    }
+
+    public static ApiException interopReportRequired(Long attachmentId) {
+        return interopReportRequired(null, attachmentId);
+    }
+
+    public static ApiException interopReportRequired(Long releaseId, Long attachmentId) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        if (releaseId != null) {
+            detail.put("releaseId", releaseId);
+        }
+        if (attachmentId != null) {
+            detail.put("attachmentId", attachmentId);
+        }
+        return new ApiException(409, INTEROP_REPORT_REQUIRED,
+                "该版本已标记需要联调，生产发版单必须上传联调报告附件", detail);
+    }
+
+    public static ApiException immutableUserTestLink(Long current, Long requested) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        if (current != null) {
+            detail.put("userTestOrderId", current);
+        }
+        if (requested != null) {
+            detail.put("requested", requested);
+        }
+        return new ApiException(409, IMMUTABLE_USER_TEST_LINK,
+                "用户测试单关联一旦固化不可修改", detail);
+    }
+
+    public static ApiException notUserTestOrder(Long orderId, String orderType) {
+        return new ApiException(409, NOT_USER_TEST_ORDER,
+                "只有用户测试单可以登记用户测试结果（当前类型 " + orderType + "）",
+                Map.of("orderId", orderId, "orderType", orderType == null ? "" : orderType));
+    }
+
+    public static ApiException invalidUserTestResult(String result) {
+        return new ApiException(400, INVALID_USER_TEST_RESULT,
+                "用户测试结果只能是 PASS / FAIL",
+                Map.of("result", result == null ? "" : result));
     }
 }

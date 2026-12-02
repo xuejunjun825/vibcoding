@@ -562,6 +562,22 @@ public class DemoResetService {
                         + "{\"value\":\"ENV\",\"label\":\"环境\"}]",
                 null, 1, 10, 0L, 0L);
 
+        // r52：发布单据化的演示字段。两条都<b>非必填</b>——演示库里没有 USER_TEST/PROD_RELEASE 单据，
+        // 设成必填会让既有发布单的提交在演示环境里突然 400 FIELD_REQUIRED（RL-8 的要求是"不动演示计数"）。
+        // 挂 deploy_order 的 bizId=order.id，但定义本身不绑定具体单据，前端在详情页按类型渲染。
+        db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "DEPLOY_USER_TEST", "test_scope", "测试范围", "TEXT", 0, null,
+                null, null, 1, 10, 0L, 0L);
+        db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "DEPLOY_PROD_RELEASE", "rollback_contact", "回滚联系人", "TEXT", 0, null,
+                null, null, 1, 10, 0L, 0L);
+
         int index = 0;
         for (Map.Entry<String, Long> entry : requirementIds.entrySet()) {
             // 每条需求一个成本中心：值不同才能验证 cf_cost_center=v 的等值筛选不是恒真。
@@ -582,7 +598,7 @@ public class DemoResetService {
                     tenantId, goLiveWindow, "REQUIREMENT", reviewRequirementId,
                     java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(30)));
         }
-        log.info("demo-reset: 插入自定义字段定义 4 条、值 {} 条", index
+        log.info("demo-reset: 插入自定义字段定义 6 条、值 {} 条", index
                 + (reviewRequirementId == null ? 0 : 2));
     }
 

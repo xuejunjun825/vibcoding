@@ -55,9 +55,11 @@ public class AttachmentService {
     public static final String BIZ_PDR_REVIEW = "PDR_REVIEW";
     /** r51：项目复盘附件，{@code biz_id = retrospective.id}（契约 R6 的故障报告）。 */
     public static final String BIZ_RETROSPECTIVE = "RETROSPECTIVE";
+    /** r52：发布单附件（涉互联互通时生产发版单必传的联调报告），{@code biz_id = deploy_order.id}。 */
+    public static final String BIZ_DEPLOY_ORDER = "DEPLOY_ORDER";
 
     /**
-     * PDR 评审附件的类型白名单（R7）：pdf/docx/xlsx/png/jpg/zip/csv/md。
+     * 对外材料的类型白名单（r41 PDR_REVIEW / r52 DEPLOY_ORDER）：pdf/docx/xlsx/png/jpg/zip/csv/md。
      *
      * <p>只作用于 {@code PDR_REVIEW}：既有四种 bizType 一直没有白名单，r41 不顺手改掉它们的
      * 行为（缺陷现场截图、用例附件里 .log/.txt 是常态）；评审附件是「对外材料」，才需要收口。</p>
@@ -146,6 +148,11 @@ public class AttachmentService {
             // 复盘收口/取消后附件只读：附件是 R6 提交评审前的证据，结束后再传会绕过那一步。
             throw new ApiException(409, "RETRO_CLOSED", "复盘单已结束，附件只读",
                     Map.of("retroId", bizId));
+        }
+        if (BIZ_DEPLOY_ORDER.equals(type)) {
+            // r52 R4：联调报告是「对外材料」，与评审附件同一份扩展名白名单；上传权限走
+            // POST /attachments 的既有动作码（deploy.action.create / execute），不另开授权。
+            requirePdrExtension(file.getOriginalFilename());
         }
         if (BIZ_PDR_REVIEW.equals(type)) {
             // R7：只有评审人/发起人能上传，且只在 IN_REVIEW 期间（结束后只读）。
@@ -322,6 +329,13 @@ public class AttachmentService {
                       FROM retrospective r
                      WHERE r.id = :id AND /*scope:r*/
                     """, Map.of("id", bizId));
+            // r52：发布单没有自己的域列，锚点仍是它挂的版本（Domain 从 release 取；release 无厂商列）。
+            case BIZ_DEPLOY_ORDER -> row = jdbc.one("""
+                    SELECT rel.domain_id AS domain_id, o.status AS status
+                      FROM deploy_order o
+                      JOIN `release` rel ON rel.id = o.release_id
+                     WHERE o.id = :id AND /*scope:rel*/
+                    """, Map.of("id", bizId));
             default -> row = jdbc.one("""
                     SELECT df.domain_id AS domain_id, df.vendor_id AS vendor_id
                       FROM defect df
@@ -340,7 +354,7 @@ public class AttachmentService {
         if (bizType == null || bizType.isBlank()) {
             if (required) {
                 throw new ApiException(400, "BIZ_TYPE_REQUIRED",
-                        "bizType 必填（REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE）", null);
+                        "bizType 必填（REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE / DEPLOY_ORDER）", null);
             }
             return null;
         }
@@ -352,9 +366,10 @@ public class AttachmentService {
             case "WIKI_PAGE", "WIKIPAGE" -> BIZ_WIKI_PAGE;
             case "PDR_REVIEW", "PDRREVIEW" -> BIZ_PDR_REVIEW;
             case "RETROSPECTIVE", "RETRO" -> BIZ_RETROSPECTIVE;
+            case "DEPLOY_ORDER", "DEPLOYORDER" -> BIZ_DEPLOY_ORDER;
             default -> throw new ApiException(400, "BIZ_TYPE_UNSUPPORTED",
                     "不支持的 bizType：" + bizType
-                            + "（仅 REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE）",
+                            + "（仅 REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE / DEPLOY_ORDER）",
                     null);
         };
     }

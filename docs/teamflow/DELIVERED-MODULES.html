@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>已交付功能模块清单</title>
+<title>DELIVERED-MODULES</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -87,8 +87,11 @@ id="toc-20-项目组--项目--产品--模块-四级主数据与项目级隔离r4
 项目组 / 项目 / 产品 / 模块 四级主数据与项目级隔离（r49）</a></li>
 <li><a href="#21-自定义字段体系r50" id="toc-21-自定义字段体系r50">21.
 自定义字段体系（r50）</a></li>
-<li><a href="#21-项目复盘r51" id="toc-21-项目复盘r51">21.
+<li><a href="#22-项目复盘r51" id="toc-22-项目复盘r51">22.
 项目复盘（r51）</a></li>
+<li><a href="#23-发布单据化用户测试申请--发版申请r52"
+id="toc-23-发布单据化用户测试申请--发版申请r52">23.
+发布单据化：用户测试申请 / 发版申请（r52）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1252,7 +1255,7 @@ Lead 集成），全部门禁与验收保留</td>
 </tr>
 </tbody>
 </table>
-<h2 id="21-项目复盘r51">21. 项目复盘（r51）</h2>
+<h2 id="22-项目复盘r51">22. 项目复盘（r51）</h2>
 <table>
 <thead>
 <tr>
@@ -1337,4 +1340,51 @@ Teams（<code>be-retro</code> + <code>qa-retro</code> +
 </tr>
 </tbody>
 </table>
+<h2 id="23-发布单据化用户测试申请--发版申请r52">23.
+发布单据化：用户测试申请 / 发版申请（r52）</h2>
+<ul>
+<li><strong>迁移</strong>：<code>V28__release_orders.sql</code> —
+<code>deploy_order</code> 加
+<code>order_type</code>（<code>USER_TEST</code>|<code>PROD_RELEASE</code>，老数据默认后者）、<code>user_test_order_id</code>、<code>interop_report_attachment_id</code>，索引
+<code>idx_do_type(tenant_id,release_id,order_type)</code>、<code>idx_do_user_test(tenant_id,user_test_order_id)</code>；<code>release</code>
+加 <code>interconnect BIT(1)</code>。</li>
+<li><strong>规则</strong>：R1
+类型↔︎目标环境（<code>USER_TEST</code>→<code>TEST|UAT</code>、<code>PROD_RELEASE</code>→<code>PROD</code>，改类型
+409 <code>IMMUTABLE_ORDER_TYPE</code>）；R2 两段式前置（生产单需同版本
+<code>USER_TEST</code> 单 <code>status=EXECUTED</code> 且
+<code>execution_result=PASS</code>，否则 409
+<code>USER_TEST_REQUIRED</code>；一单只能撑一张生产单，重复 409
+<code>USER_TEST_ALREADY_USED</code>）；R3
+提交时间窗（<code>planned_release_date</code>
+为锚：<code>USER_TEST</code> ≥3 天、<code>PROD_RELEASE</code> ≥1 天，409
+<code>SUBMIT_WINDOW_EXCEEDED</code>）；R4
+涉互联互通（<code>release.interconnect=1</code> 的生产单必须挂
+<code>DEPLOY_ORDER</code> 附件，409
+<code>INTEROP_REPORT_REQUIRED</code>）；R5 自定义字段两个新
+bizType（<code>DEPLOY_USER_TEST</code>/<code>DEPLOY_PROD_RELEASE</code>）；R6
+独立审批链（<code>REQ_USER_TEST</code> v5 单级 QA
+会签、<code>REQ_PROD_RELEASE</code> v6 两级
+PMO→PLATFORM_ADMIN，<code>wf_flow_binding</code> 6→12 槽）；R7
+<code>PUT /deploy-orders/{id}/user-test-result</code> 登记
+<code>PASS|FAIL</code>；R8 审计
+<code>DEPLOY_ORDER_USER_TEST_RESULT</code> 等。</li>
+<li><strong>接口</strong>：<code>POST /deploy-orders</code>（收
+<code>orderType/targetEnv</code>）、<code>PUT /deploy-orders/{id}</code>（改类型/换前置单均
+409
+不可变）、<code>GET /deploy-orders?orderType=</code>、<code>PUT /deploy-orders/{id}/user-test-result</code>、<code>PUT /releases/{id}</code>（<code>interconnect</code>）。</li>
+<li><strong>计数</strong>：<strong>不变</strong> 页 41 / 功能码 64 /
+动作 90 / 每角色 195 / 授权 2145；Flyway
+<strong>27→28</strong>。附件白名单新增
+<code>DEPLOY_ORDER</code>（pdf/docx/xlsx/png/jpg/zip/csv/md 与 PDR
+同一份）。</li>
+<li><strong>门禁</strong>：<code>make release-order-verify</code>
+<strong>32 条</strong>（S1 类型环境 5 / S2 两段式 6 / S3 时间窗 5 / S4
+联调 4 / S5 自定义字段 4 / S6 审批链 4 / S7 回归与变异自检 2 / S8 清理
+2），连跑两次 32/32；单测 <strong>673</strong>。</li>
+<li><strong>演示数据</strong>：<code>DEMO-REL-1</code> 保持
+<code>interconnect=0</code>、不新增版本与发布单；两条
+<code>DEPLOY_*</code> 演示字段均为非必填。</li>
+<li><strong>执行方式</strong>：离线 Agent Teams（TeamFlow 宿主
+<code>subagents</code> 注册表为空）。</li>
+</ul>
 </div></body></html>

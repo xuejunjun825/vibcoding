@@ -40,6 +40,30 @@ public class DeployOrderEntity {
     @Column(name = "env", nullable = false, length = 16)
     private String env;
 
+    /**
+     * r52 单据类型（V28）：{@code USER_TEST}（用户测试申请，准生产）/ {@code PROD_RELEASE}（发版申请，生产）。
+     *
+     * <p>{@code null} 只可能出现在<b>未经过本服务创建</b>的实例上（单测直接 new、或迁移前就存在的内存对象）；
+     * 服务层把 null 当「未迁移的老单」处理（跳过 R1–R4、审批走 REQ_DEPLOY），
+     * 这样 S7/既有单测的行为不变。落库时 {@link #prePersist()} 兜底成 PROD_RELEASE，
+     * 与列默认值一致。</p>
+     */
+    @Column(name = "order_type", nullable = false, length = 20)
+    private String orderType;
+
+    /**
+     * r52 两段式：生产发版单固化下来的前置用户测试单 id（{@code deploy_order.id}）。
+     *
+     * <p>提交时写入，之后不可改（R8 {@code IMMUTABLE_USER_TEST_LINK}）；一张用户测试单只能支撑一张生产单
+     * （R2 {@code USER_TEST_ALREADY_USED}）。为 null 表示尚未绑定。</p>
+     */
+    @Column(name = "user_test_order_id")
+    private Long userTestOrderId;
+
+    /** r52 联调报告：{@code attachment.id}（biz_type='DEPLOY_ORDER'、biz_id=本单 id）。 */
+    @Column(name = "interop_report_attachment_id")
+    private Long interopReportAttachmentId;
+
     @Column(name = "window_start")
     private LocalDateTime windowStart;
 
@@ -153,6 +177,8 @@ public class DeployOrderEntity {
         if (status == null) {
             status = DeployOrderStates.DRAFT;
         }
+        // r52/V29：order_type 保持 NULL 即「旧形态发布单」（legacy），不在实体侧补默认——
+        // 补默认会让老脚本创建的单据被新规则拦死；库存行的默认值由 V28 的 ALTER 落定。
         if (steps == null) {
             steps = "[]";
         }
@@ -201,6 +227,30 @@ public class DeployOrderEntity {
 
     public void setEnv(String env) {
         this.env = env;
+    }
+
+    public String getOrderType() {
+        return orderType;
+    }
+
+    public void setOrderType(String orderType) {
+        this.orderType = orderType;
+    }
+
+    public Long getUserTestOrderId() {
+        return userTestOrderId;
+    }
+
+    public void setUserTestOrderId(Long userTestOrderId) {
+        this.userTestOrderId = userTestOrderId;
+    }
+
+    public Long getInteropReportAttachmentId() {
+        return interopReportAttachmentId;
+    }
+
+    public void setInteropReportAttachmentId(Long interopReportAttachmentId) {
+        this.interopReportAttachmentId = interopReportAttachmentId;
     }
 
     public LocalDateTime getWindowStart() {

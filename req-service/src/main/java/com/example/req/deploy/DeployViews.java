@@ -26,7 +26,34 @@ public final class DeployViews {
     public record OrderRow(long id, String code, long releaseId, String releaseName, String env,
                            String status, LocalDateTime windowStart, LocalDateTime windowEnd,
                            String artifactVersion, Long ownerId, String ownerName, boolean forcedRelease,
-                           LocalDateTime createdAt) {
+                           LocalDateTime createdAt,
+                           // r52：列表行要能区分「用户测试单 / 生产发版单」并展示两段式链上的引用。
+                           String orderType, Long userTestOrderId, boolean interopRequired,
+                           // r52：列表要直接给出前置用户测试单的状态，避免前端按「有没有链接」猜。
+                           String userTestStatus) {
+
+        /**
+         * r50 兼容构造器：列表 SQL/既有单测按 13 列构造。新列给 {@code null/false}，
+         * 与「老单未迁移」同义——前端不会因此显示成一个错误的类型徽标。
+         */
+        public OrderRow(long id, String code, long releaseId, String releaseName, String env,
+                        String status, LocalDateTime windowStart, LocalDateTime windowEnd,
+                        String artifactVersion, Long ownerId, String ownerName, boolean forcedRelease,
+                        LocalDateTime createdAt) {
+            this(id, code, releaseId, releaseName, env, status, windowStart, windowEnd, artifactVersion,
+                    ownerId, ownerName, forcedRelease, createdAt, null, null, false, null);
+        }
+
+        /** r52 兼容构造器：16 参（不动 userTestStatus）。 */
+        public OrderRow(long id, String code, long releaseId, String releaseName, String env,
+                        String status, LocalDateTime windowStart, LocalDateTime windowEnd,
+                        String artifactVersion, Long ownerId, String ownerName, boolean forcedRelease,
+                        LocalDateTime createdAt, String orderType, Long userTestOrderId,
+                        boolean interopRequired) {
+            this(id, code, releaseId, releaseName, env, status, windowStart, windowEnd, artifactVersion,
+                    ownerId, ownerName, forcedRelease, createdAt, orderType, userTestOrderId,
+                    interopRequired, null);
+        }
     }
 
     public record ForcedRelease(String reason, String by, LocalDateTime at) {
@@ -148,6 +175,17 @@ public final class DeployViews {
         }
     }
 
+    /**
+     * r52 提交时间窗（R3）：计划发布日 → 最晚提交日。
+     *
+     * <p>{@code plannedDate} 为版本的计划发布日期（为空时回退版本结束日，见契约 §5 R3）；
+     * {@code mustSubmitBefore} 是「至少提前 N 天」推出来的截止日；{@code late=true} 表示
+     * <b>按今天算已经晚了</b>——它是详情页的只读提示，不是提交闸门的替代（提交时服务端重算）。</p>
+     */
+    public record SubmitWindow(java.time.LocalDate plannedDate, java.time.LocalDate mustSubmitBefore,
+                               boolean late) {
+    }
+
     public record OrderDetail(long id, String code, long releaseId, String releaseName, String env,
                               String status, LocalDateTime windowStart, LocalDateTime windowEnd,
                               String artifactVersion, List<Step> steps, String rollbackPlan, String impact,
@@ -160,11 +198,34 @@ public final class DeployViews {
                               String releaseLevel,
                               List<FlowChainViews.ApprovalLevel> approvalLevels,
                               FlowChainViews.FlowSnapshotView flowSnapshot,
-                              List<FlowChainViews.FlowSnapshotSummary> flowSnapshotHistory) {
+                              List<FlowChainViews.FlowSnapshotSummary> flowSnapshotHistory,
+                              // r52 单据化字段（顺序即 JSON 字段顺序，前端按名读取，不依赖位置）。
+                              String orderType, String targetEnv, Long userTestOrderId,
+                              String userTestStatus, Long interopReportAttachmentId, boolean interopRequired,
+                              SubmitWindow submitWindow) {
 
         public OrderDetail {
             approvalLevels = approvalLevels == null ? List.of() : List.copyOf(approvalLevels);
             flowSnapshotHistory = flowSnapshotHistory == null ? List.of() : List.copyOf(flowSnapshotHistory);
+        }
+
+        /** r50 兼容构造器：26 参调用点（含既有单测）不传 r52 字段时按「老单/未知」展示。 */
+        public OrderDetail(long id, String code, long releaseId, String releaseName, String env,
+                           String status, LocalDateTime windowStart, LocalDateTime windowEnd,
+                           String artifactVersion, List<Step> steps, String rollbackPlan, String impact,
+                           Long ownerId, String ownerName, boolean forcedRelease,
+                           List<String> allowedActions, LocalDateTime createdAt, LocalDateTime updatedAt,
+                           List<RequirementRow> requirements, AdmissionSnapshot admission,
+                           ForcedRelease forcedReleaseDetail, Execution execution,
+                           Long qualityGateSnapshotId, String gateResult, String releaseLevel,
+                           List<FlowChainViews.ApprovalLevel> approvalLevels,
+                           FlowChainViews.FlowSnapshotView flowSnapshot,
+                           List<FlowChainViews.FlowSnapshotSummary> flowSnapshotHistory) {
+            this(id, code, releaseId, releaseName, env, status, windowStart, windowEnd, artifactVersion,
+                    steps, rollbackPlan, impact, ownerId, ownerName, forcedRelease, allowedActions,
+                    createdAt, updatedAt, requirements, admission, forcedReleaseDetail, execution,
+                    qualityGateSnapshotId, gateResult, releaseLevel, approvalLevels, flowSnapshot,
+                    flowSnapshotHistory, null, null, null, null, null, false, null);
         }
     }
 

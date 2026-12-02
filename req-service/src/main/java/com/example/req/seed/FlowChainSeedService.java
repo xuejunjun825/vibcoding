@@ -50,6 +50,16 @@ public class FlowChainSeedService {
     public static final String BIZ_RELEASE = "RELEASE";
     /** 发布单（部署单）的流程业务类型（与 {@code WorkflowVersion.BIZ_REQ_DEPLOY} 同值）。 */
     public static final String BIZ_REQ_DEPLOY = "REQ_DEPLOY";
+    /**
+     * r52 用户测试申请单的流程业务类型（V28 的 {@code deploy_order.order_type='USER_TEST'}）。
+     * 与 REQ_DEPLOY 分开是因为审批人不同：用户测试是 QA 会签，不需要 PMO/平台管理员。
+     */
+    public static final String BIZ_REQ_USER_TEST = "REQ_USER_TEST";
+    /**
+     * r52 生产发版申请单的流程业务类型（{@code order_type='PROD_RELEASE'}）。
+     * 与 REQ_DEPLOY 分开是为了让生产发版的两级链可以独立调整，而老单据仍钉在 REQ_DEPLOY 上。
+     */
+    public static final String BIZ_REQ_PROD_RELEASE = "REQ_PROD_RELEASE";
 
     /** 不限类型/域（唯一键需非 NULL 值）。 */
     private static final String ANY_REQ_TYPE = "ANY";
@@ -77,10 +87,33 @@ public class FlowChainSeedService {
             new ChainDefinition(BIZ_REQ_DEPLOY, null, "发布单审批-两级", 2, List.of(
                     approval("n1", "PMO 会签", WorkflowDefinition.MODE_ALL, "PMO", "n2"),
                     approval("n2", "平台管理员", WorkflowDefinition.MODE_ALL, "PLATFORM_ADMIN",
+                            WorkflowDefinition.END))),
+            // r52：用户测试申请单只由 QA 会签（单级）。版本取 5：v1–v4 已被上面的 RELEASE/REQ_DEPLOY
+            // 定义占用，而 wf_definition 的唯一键是 (tenant_id, biz_type, req_type, domain_id, version)——
+            // 虽然 biz_type 不同不会真撞，但保持「版本号 = 交付批次」的可读性，避免后来者误以为 v5 是
+            // 某个 RELEASE 定义的复制。
+            new ChainDefinition(BIZ_REQ_USER_TEST, null, "用户测试审批-QA 会签", 5, List.of(
+                    approval("n1", "QA 会签", WorkflowDefinition.MODE_ALL, "QA", WorkflowDefinition.END))),
+            // r52：生产发版申请单 PMO → 平台管理员（两级），语义与 REQ_DEPLOY 默认链一致，
+            // 但独立成类型后可单独换绑，不影响在途的老 REQ_DEPLOY 实例。
+            new ChainDefinition(BIZ_REQ_PROD_RELEASE, null, "生产发版审批-两级", 6, List.of(
+                    approval("n1", "PMO 会签", WorkflowDefinition.MODE_ALL, "PMO", "n2"),
+                    approval("n2", "平台管理员", WorkflowDefinition.MODE_ALL, "PLATFORM_ADMIN",
                             WorkflowDefinition.END))));
 
     /** 6 个绑定槽：{@code bizType + level} → 默认定义名。 */
     private static final Map<String, String> DEFAULT_NAMES = defaultNames();
+
+    /**
+     * 受分级绑定管理的单据类型：RELEASE（版本发布）+ 三类发布单（REQ_DEPLOY 老单 /
+     * REQ_USER_TEST 用户测试 / REQ_PROD_RELEASE 生产发版），共 4 × 3 = 12 个槽。
+     *
+     * <p>为什么把两个新类型也放进绑定页：它们的链与 REQ_DEPLOY 不同（QA 会签 / 独立的
+     * 生产两级链），管理员必须能在「审批链绑定」里看到它们现在指向哪条定义——否则换了链
+     * 却不知道生效没有，只能靠猜。</p>
+     */
+    public static final List<String> SLOT_BIZ_TYPES = List.of(BIZ_RELEASE, BIZ_REQ_DEPLOY,
+            BIZ_REQ_USER_TEST, BIZ_REQ_PROD_RELEASE);
 
     private final JdbcTemplate jdbc;
     private final WorkflowJson json;
@@ -117,7 +150,7 @@ public class FlowChainSeedService {
             }
             definitionIdByName.put(chain.bizType() + "|" + chain.name(), ensured.id());
         }
-        for (String bizType : List.of(BIZ_RELEASE, BIZ_REQ_DEPLOY)) {
+        for (String bizType : SLOT_BIZ_TYPES) {
             for (String level : ReleaseLevel.ALL) {
                 Long definitionId = definitionIdByName.get(bizType + "|" + defaultName(bizType, level));
                 if (definitionId == null) {
@@ -146,9 +179,9 @@ public class FlowChainSeedService {
         return DEFAULT_NAMES.get(bizType + "|" + level);
     }
 
-    /** 该 bizType 是否受分级绑定管理（绑定页只列这两类）。 */
+    /** 该 bizType 是否受分级绑定管理（绑定页只列这四类）。 */
     public static boolean supportsBizType(String bizType) {
-        return BIZ_RELEASE.equals(bizType) || BIZ_REQ_DEPLOY.equals(bizType);
+        return SLOT_BIZ_TYPES.contains(bizType);
     }
 
     /** 该 bizType 下是否出现过分级定义（升级脚本据此判断“先跑种子”）。 */

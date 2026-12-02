@@ -733,14 +733,15 @@ reset_binding_slots || printf '  \033[1;33mWARN\033[0m 六个绑定槽未能全�
 api_call GET /api/req/admin/flow-bindings
 SLOTS="$HTTP_BODY"
 
-# S1-1：6 槽可读，且全部 PUBLISHED/isDefault
+# S1-1：12 槽可读，且全部 PUBLISHED/isDefault（r52 起新增 REQ_USER_TEST / REQ_PROD_RELEASE 各三级）
 SLOT_KEYS="$(jqv '[.[] | "\(.bizType)/\(.releaseLevel)"] | sort | join(",")' "$SLOTS")"
-if [[ "$HTTP_CODE" == "200" && "$(json_len "$SLOTS")" == "6" \
-    && "$SLOT_KEYS" == "RELEASE/EMERGENCY,RELEASE/NORMAL,RELEASE/ROLLBACK,REQ_DEPLOY/EMERGENCY,REQ_DEPLOY/NORMAL,REQ_DEPLOY/ROLLBACK" \
+EXPECT_SLOT_KEYS="RELEASE/EMERGENCY,RELEASE/NORMAL,RELEASE/ROLLBACK,REQ_DEPLOY/EMERGENCY,REQ_DEPLOY/NORMAL,REQ_DEPLOY/ROLLBACK,REQ_PROD_RELEASE/EMERGENCY,REQ_PROD_RELEASE/NORMAL,REQ_PROD_RELEASE/ROLLBACK,REQ_USER_TEST/EMERGENCY,REQ_USER_TEST/NORMAL,REQ_USER_TEST/ROLLBACK"
+if [[ "$HTTP_CODE" == "200" && "$(json_len "$SLOTS")" == "12" \
+    && "$SLOT_KEYS" == "$EXPECT_SLOT_KEYS" \
     && "$(jqv '[.[] | select(.status != "PUBLISHED" or .isDefault != true)] | length' "$SLOTS")" == "0" ]]; then
-    pass "GET /admin/flow-bindings 返回 6 槽且全部默认指向 PUBLISHED 定义"
+    pass "GET /admin/flow-bindings 返回 12 槽且全部默认指向 PUBLISHED 定义"
 else
-    fail "绑定槽不是 6 条默认配置（HTTP ${HTTP_CODE}, keys=${SLOT_KEYS}）" \
+    fail "绑定槽不是 12 条默认配置（HTTP ${HTTP_CODE}, keys=${SLOT_KEYS}）" \
         "POST /internal/seed 必须写入 6 条 definition + 6 条 binding；slots 对空槽补虚拟行"
 fi
 

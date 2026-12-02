@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESIGN-RELEASE-ORDERS</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#发布单据化r52契约与验收"
+id="toc-发布单据化r52契约与验收">发布单据化（r52）：契约与验收</a>
+<ul>
+<li><a href="#1-一句话目标" id="toc-1-一句话目标">1. 一句话目标</a></li>
+<li><a href="#2-现状取证" id="toc-2-现状取证">2. 现状取证</a></li>
+<li><a href="#3-数据模型迁移-v28" id="toc-3-数据模型迁移-v28">3.
+数据模型（迁移 V28）</a></li>
+<li><a href="#4-接口" id="toc-4-接口">4. 接口</a></li>
+<li><a href="#5-规则" id="toc-5-规则">5. 规则</a></li>
+<li><a href="#6-权限与计数" id="toc-6-权限与计数">6. 权限与计数</a></li>
+<li><a href="#7-演示数据" id="toc-7-演示数据">7. 演示数据</a></li>
+<li><a href="#8-验收可执行" id="toc-8-验收可执行">8.
+验收（可执行）</a></li>
+<li><a href="#9-明确不做" id="toc-9-明确不做">9. 明确不做</a></li>
+<li><a href="#10-实施切分" id="toc-10-实施切分">10. 实施切分</a></li>
+</ul></li>
+</ul></div>
+<h1 id="发布单据化r52契约与验收">发布单据化（r52）：契约与验收</h1>
+<blockquote>
+<p>本文是 r52 的实现契约（不是
+PRD）。基线：<code>main = a2419c3</code>（r51 合回后）、Flyway 最高
+<strong>27</strong>、页 41 / 功能码 64 / 动作 90 / 每角色 195 / 授权
+2145。业务来源：<code>GAP-ANALYSIS-zhongchuan.md</code> 缺口
+<strong>D</strong>（发布 §1–§9）。</p>
+</blockquote>
+<h2 id="1-一句话目标">1. 一句话目标</h2>
+<p>把「发布单」从单一形态拆成<strong>两张独立单据</strong>——「用户测试申请」（准生产）与「发版申请」（生产）——各自独立审批链、独立准入与快照；生产发版必须有两段式前置（用户测试已验证通过）；并对<strong>涉互联互通</strong>的版本强制上传联调报告、对<strong>提交时间</strong>做前移校验。</p>
+<h2 id="2-现状取证">2. 现状取证</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发布单形态</td>
+<td>只有一张 <code>deploy_order</code>，<code>env</code> 可填
+<code>TEST/UAT/PROD</code>，没有「单据类型」概念</td>
+<td><code>req-service/src/main/java/com/example/req/deploy/DeployOrderEntity.java</code>；<code>V1__platform_schema.sql:375-408</code></td>
+</tr>
+<tr>
+<td>审批链</td>
+<td>所有发布单共用 <code>REQ_DEPLOY</code> 一条两级链（PMO →
+平台管理员）</td>
+<td><code>req-service/src/main/java/com/example/req/seed/FlowChainSeedService.java:51-86</code></td>
+</tr>
+<tr>
+<td>准入</td>
+<td>9 项（质量门/测试通过/无
+P0P1/MR/人天/制品/构建/Sonar/版本锁定），单套规则</td>
+<td><code>req-service/src/main/java/com/example/req/deploy/AdmissionEvaluator.java</code></td>
+</tr>
+<tr>
+<td>时间校验</td>
+<td>无（<code>window_start/window_end</code>
+只是填写项，不校验提交时机）</td>
+<td><code>V1__platform_schema.sql:381-382</code></td>
+</tr>
+<tr>
+<td>联调报告</td>
+<td>无「涉互联互通」标记与条件必填</td>
+<td><code>grep -rn "interconnect|联调" --include=*.java --include=*.sql</code>
+零命中</td>
+</tr>
+<tr>
+<td>自定义字段</td>
+<td>只挂了版本级 <code>RELEASE</code>（r50）</td>
+<td><code>DeployOrderService.BIZ_TYPE_RELEASE</code>（<code>DeployOrderService.java:73</code>）</td>
+</tr>
+<tr>
+<td>两段式</td>
+<td>无（准生产与生产互不关联）</td>
+<td>同上表结构</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-数据模型迁移-v28">3. 数据模型（迁移 V28）</h2>
+<h3 id="31-表变更只加列不改既有语义">3.1
+表变更（只加列，不改既有语义）</h3>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>新增列</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>deploy_order</code></td>
+<td><code>order_type VARCHAR(20) NULL</code></td>
+<td><code>USER_TEST</code>（用户测试申请，目标准生产）/
+<code>PROD_RELEASE</code>（发版申请，目标生产）；<strong>V28
+先给库存行落默认 <code>PROD_RELEASE</code>，V29 把列放宽为
+NULL</strong>——新单不传类型即 legacy（跳过
+R1–R4），避免老脚本/老夹具被新规则拦死</td>
+</tr>
+<tr>
+<td><code>deploy_order</code></td>
+<td><code>user_test_order_id BIGINT NULL</code></td>
+<td>生产发版单固化的「前置用户测试单」id（提交时写入，之后不可改）</td>
+</tr>
+<tr>
+<td><code>deploy_order</code></td>
+<td><code>interop_report_attachment_id BIGINT NULL</code></td>
+<td>涉互联互通时上传的联调报告附件 id</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td><code>interconnect BIT(1) NOT NULL DEFAULT b'0'</code></td>
+<td>版本是否涉互联互通（决定生产发版是否强制联调报告）</td>
+</tr>
+</tbody>
+</table>
+<p>索引：<code>idx_do_type (tenant_id, release_id, order_type)</code>、<code>idx_do_user_test (tenant_id, user_test_order_id)</code>。</p>
+<h2 id="4-接口">4. 接口</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>变更</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST</td>
+<td><code>/deploy-orders</code></td>
+<td>新增 <code>orderType</code>、<code>targetEnv</code>（替代直接写
+<code>env</code>，保留兼容）、可选 <code>userTestOrderId</code>、可选
+<code>interopReportAttachmentId</code>。<strong>两者都不传 = legacy
+载荷</strong>（orderType 落 NULL，跳过 R1–R4，审批走
+<code>REQ_DEPLOY</code>，见 V29）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/deploy-orders</code></td>
+<td>新增过滤 <code>orderType</code>、<code>releaseId</code>；列表行返回
+<code>orderType</code> / <code>userTestOrderId</code> /
+<code>interopRequired</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/deploy-orders/{id}</code></td>
+<td>返回
+<code>orderType</code>、<code>targetEnv</code>、<code>userTestOrderId</code>、<code>userTestStatus</code>、<code>interopReportAttachmentId</code>、<code>interopRequired</code>、<code>submitWindow</code>（见
+§6 R3，含
+<code>plannedDate</code>/<code>mustSubmitBefore</code>/<code>late</code>）</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/releases/{id}</code></td>
+<td>接受 <code>interconnect</code>（布尔）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/deploy-orders/{id}/submit</code></td>
+<td>提交前依次执行：类型/环境 → 自定义字段 → 两段式 → 时间窗 → 联调报告
+→ 既有 9 项准入与审批</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/deploy-orders/{id}/user-test-result</code></td>
+<td><strong>新增</strong>：用户测试单登记执行结果 `{result: PASS</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-规则">5. 规则</h2>
+<ul>
+<li><strong>R1 类型与目标环境</strong>：<code>USER_TEST</code> →
+<code>env ∈ {TEST, UAT}</code>；<code>PROD_RELEASE</code> →
+<code>env = PROD</code>。违规 400
+<code>INVALID_TARGET_ENV</code>（detail:
+<code>{orderType, env, allowed[]}</code>）。创建后
+<code>orderType</code> 不可改 → 409
+<code>IMMUTABLE_ORDER_TYPE</code>。</li>
+<li><strong>R2 两段式前置</strong>：<code>PROD_RELEASE</code>
+提交时，同版本必须存在 <code>order_type='USER_TEST'</code> 且
+<code>status='EXECUTED'</code> 且 <code>execution_result='PASS'</code>
+的单据；否则 409 <code>USER_TEST_REQUIRED</code>（detail:
+<code>{userTestOrderId?, status?, executionResult?}</code>，无单时
+<code>status=null</code>）。命中后把 <code>user_test_order_id</code>
+固化到本单；一张用户测试单只能支撑同版本的一张生产发版单（重复使用 409
+<code>USER_TEST_ALREADY_USED</code>）。</li>
+<li><strong>R3 提交时间窗</strong>：计划日期取
+<code>release.planned_release_date</code>（列为
+<code>NOT NULL</code>，创建缺失时 API 返回 400
+<code>VALIDATION_FAILED</code>；回退 <code>release.end_date</code>
+的分支只在规则层/单测可达，数据面走不到）；<code>USER_TEST</code>
+必须在计划日前 <strong>≥3 天</strong>提交，<code>PROD_RELEASE</code>
+必须在计划日前 <strong>≥1 天</strong>。违规 409
+<code>SUBMIT_WINDOW_EXCEEDED</code>（detail:
+<code>{orderType, plannedDate, mustSubmitBefore, now}</code>）。</li>
+<li><strong>R4
+联调报告条件必填</strong>：<code>release.interconnect=1</code> 且
+<code>order_type='PROD_RELEASE'</code>
+时，<code>interop_report_attachment_id</code>
+必须非空且附件存在（<code>biz_type='DEPLOY_ORDER'</code>、<code>biz_id=order.id</code>），否则
+409 <code>INTEROP_REPORT_REQUIRED</code>。</li>
+<li><strong>R5 自定义字段</strong>：新增两个 bizType
+<code>DEPLOY_USER_TEST</code> /
+<code>DEPLOY_PROD_RELEASE</code>（<code>CustomFieldRules</code>
+白名单、<code>CustomFieldBizGuardImpl</code> 挂
+<code>deploy_order</code>），提交前
+<code>requireRequiredFields(bizType, order.id)</code>；命中顺序在准入评估之前（与
+r50 同：资料不全不写准入快照）。</li>
+<li><strong>R6 独立审批链</strong>：新增流程 bizType
+<code>REQ_USER_TEST</code>（<strong>单级：测试负责人 <code>QA</code>
+会签</strong>）与
+<code>REQ_PROD_RELEASE</code>（<strong>两级：<code>PMO</code> 会签 →
+<code>PLATFORM_ADMIN</code>
+会签</strong>）；<code>FlowChainSeedService.DEFAULTS</code>
+追加两条定义（version 5/6，避免撞既有
+v1–v4）与两个绑定槽；<code>DeployOrderService.APPROVAL_BIZ_TYPE</code>
+按 <code>order_type</code> 选择。审批通过后提交才生效（沿用既有
+<code>submit</code> 内的审批发起顺序）。
+<ul>
+<li><strong>会签语义</strong>：<code>mode=ALL</code>
+指<strong>该角色下所有启用用户</strong>都要签（QA 有 qa1+qa2；PMO 有
+tl1+vendor1；PLATFORM_ADMIN 为 admin）。只签一个人会停在
+<code>PENDING_APPROVAL</code>，此时 <code>PUT …/user-test-result</code>
+返回 409
+<code>ILLEGAL_TRANSITION</code>——这是预期行为，门禁的审批循环必须覆盖全角色。</li>
+</ul></li>
+<li><strong>R7 执行与收口</strong>：<code>USER_TEST</code> 通过
+<code>PUT …/user-test-result</code> 登记 <code>PASS</code> 后状态
+<code>EXECUTED</code>；<code>PROD_RELEASE</code> 执行成功仍走既有
+<code>releaseService.publish</code>（版本 → PUBLISHED）。</li>
+<li><strong>R8 审计与幂等</strong>：创建/提交/登记结果/附录审计
+<code>DEPLOY_ORDER_CREATE</code>、<code>DEPLOY_ORDER_SUBMIT</code>、<code>DEPLOY_ORDER_USER_TEST_RESULT</code>；重复提交同状态
+409
+<code>ILLEGAL_TRANSITION</code>（沿用）；<code>user_test_order_id</code>
+一经固化不可改（PUT 忽略或 409
+<code>IMMUTABLE_USER_TEST_LINK</code>）。</li>
+</ul>
+<h2 id="6-权限与计数">6. 权限与计数</h2>
+<ul>
+<li><strong>不新增页面、不新增功能码、不新增动作</strong>：复用
+<code>deploy.order</code>（<code>deploy:plan</code>）与既有
+<code>submit</code>/<code>execute</code>
+授权；<code>PUT …/user-test-result</code> 走
+<code>deploy.action.execute</code>（测试负责人/PMO 已 ALLOW）。</li>
+<li>Flyway <strong>27 →
+28</strong>；页/功能码/动作/每角色/授权<strong>全部不变</strong>（41 /
+64 / 90 / 195 / 2145），门禁里若出现计数漂移即为缺陷。</li>
+</ul>
+<h2 id="7-演示数据">7. 演示数据</h2>
+<ul>
+<li><code>DEMO-REL-1</code> 保持
+<code>interconnect=0</code>（否则所有既有发布单夹具在提交时会被联调报告拦死——与
+r50「演示字段非必填」同一教训）；<strong>不新增版本、不新增发布单</strong>。</li>
+<li>若要在演示里看两段式：<code>make platform-demo-reset</code>
+后手工「新建用户测试申请 → 登记 PASS →
+新建发版申请」，<code>release-order-verify</code>
+的门禁夹具演示同一路径。</li>
+<li>自定义字段演示：新增 <code>DEPLOY_USER_TEST</code> 的
+<code>test_scope</code>（TEXT，非必填）与
+<code>DEPLOY_PROD_RELEASE</code> 的
+<code>rollback_contact</code>（TEXT，非必填）。</li>
+</ul>
+<h2 id="8-验收可执行">8. 验收（可执行）</h2>
+<p><code>make release-order-verify</code>（<code>scripts/release-order-verify.sh</code>，<strong>≥28
+条</strong>）：</p>
+<ul>
+<li><strong>S1 类型与环境（5）</strong>：USER_TEST + PROD →
+400；PROD_RELEASE + UAT → 400；USER_TEST + UAT → 201；PROD_RELEASE +
+PROD → 201；改类型 → 409 <code>IMMUTABLE_ORDER_TYPE</code>。</li>
+<li><strong>S2 两段式（6）</strong>：无用户测试单时生产发版提交 → 409
+<code>USER_TEST_REQUIRED</code>（detail.status=null）；用户测试单
+UNTESTED 提交 → 409（detail.status=…）；登记 PASS →
+EXECUTED；再次提交生产发版 → 200 且 <code>userTestOrderId</code>
+固化；第二张生产发版单复用同一用户测试单 → 409
+<code>USER_TEST_ALREADY_USED</code>；用户测试单 FAIL → 生产发版
+409。</li>
+<li><strong>S3 时间窗（5）</strong>：USER_TEST 在计划日前 2 天提交 → 409
+<code>SUBMIT_WINDOW_EXCEEDED</code>（detail.mustSubmitBefore
+精确到日）；前 3 天 → 时间窗层放行（可能被后续准入拦，判据是「不是 409
+且 code≠SUBMIT_WINDOW_EXCEEDED」）；PROD_RELEASE 前 1 天 →
+时间窗层放行；前 0 天（当天）→
+409；计划日回退口径以<strong>三证</strong>形式断言（运行时
+<code>plannedDate</code> 锚定 + 规则层回退分支源码 +
+<code>ReleaseOrderRulesTest</code> 单测），因为列为
+<code>NOT NULL</code> 数据面不可达。</li>
+<li><strong>S4 联调报告（4）</strong>：<code>interconnect=1</code>
+且未传附件 → 409 <code>INTEROP_REPORT_REQUIRED</code>；传了不存在的附件
+id → 409；传真实附件 → 通过；<code>interconnect=0</code>
+时不要求附件（不改既有通）。</li>
+<li><strong>S5 自定义字段（4）</strong>：两 bizType 生效集正确；PROD
+缺必填 → 400
+<code>FIELD_REQUIRED</code>（detail.fieldCode）；补齐后通过；USER_TEST
+字段不污染 PROD 的单（各查各的）。</li>
+<li><strong>S6 独立审批链（4）</strong>：USER_TEST 提交生成
+<code>REQ_USER_TEST</code> 实例且首节点为 QA 会签；PROD_RELEASE 生成
+<code>REQ_PROD_RELEASE</code> 且首节点为 PMO；两条链实例互不复用；绑定槽
+<code>GET /admin/flow-bindings</code> 能看到两条新默认。
+<ul>
+<li>实例查询用既有
+<code>GET /approvals/todo?page=1&amp;size=200</code>（按
+<code>.items[].bizType/bizId/nodeName</code>
+匹配）；仓库<strong>没有</strong>
+<code>GET /approvals/instances</code>。</li>
+</ul></li>
+<li><strong>S7
+回归与负向自检（2）</strong>：老形态载荷（<code>orderType</code> 与
+<code>targetEnv</code> 都不传）→ <code>order_type</code> 落 NULL 即
+legacy，R1–R4 全部跳过、审批走 <code>REQ_DEPLOY</code>，提交仍
+200；负向自检用「变异必红」：把已 PASS 的用户测试单改回 FAIL
+后同一判定翻红（不是跳过）。</li>
+<li><strong>S8 清理（2）</strong>：teardown 后按 id/标题 tag 双口径残留
+0；演示数据未被改动（<code>DEMO-REL-1</code>
+interconnect=0、发布单数不变）。</li>
+</ul>
+<h2 id="9-明确不做">9. 明确不做</h2>
+<ul>
+<li>不做「准生产 → 生产」的自动推进（仍由人点第二张单）。</li>
+<li>不做发布日历/可提交时间段的复杂排班（只做「距计划日 N
+天」的硬校验）。</li>
+<li>不引入新的工作流引擎/状态机配置页（复用既有
+<code>FlowChainSeedService</code> 默认链 + 绑定页）。</li>
+<li>不改既有 9
+项准入规则（两段式是<strong>额外</strong>前置门，不是替代）。</li>
+</ul>
+<h2 id="10-实施切分">10. 实施切分</h2>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>范围</th>
+<th>禁止</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>be-rel</code></td>
+<td>V28
+迁移、<code>DeployOrderService</code>/<code>DeployViews</code>/<code>DeployOrderEntity</code>/<code>DeployErrors</code>、<code>FlowChainSeedService</code>
+两条链、<code>CustomFieldRules</code>/<code>BizGuard</code> 两
+bizType、<code>DemoFixture</code>/<code>DemoResetService</code>
+计数不变、≥18 条单测</td>
+<td>改
+<code>web/</code>、<code>scripts/</code>、<code>Makefile</code>、<code>docs/</code>；commit</td>
+</tr>
+<tr>
+<td><code>qa-rel</code></td>
+<td><code>scripts/release-order-verify.sh</code>（≥28 条 S1–S8）+
+<code>scripts/tests/releaseorder/_lib.sh</code> + <code>Makefile</code>
+目标</td>
+<td>改其它脚本/业务代码</td>
+</tr>
+<tr>
+<td><code>fe-rel</code></td>
+<td><code>web/src/views/deploy/*</code>（类型选择、两段式提示、时间窗倒计时、联调报告上传位、结果登记）、<code>api/deploy.ts</code>、<code>release</code>
+详情互联互通开关</td>
+<td>改后端/脚本/docs</td>
+</tr>
+</tbody>
+</table>
+</div></body></html>

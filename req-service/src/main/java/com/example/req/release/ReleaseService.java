@@ -74,7 +74,8 @@ public class ReleaseService {
             r.planned_release_date AS planned_release_date, r.gate_mode AS gate_mode,
             r.locked_at AS locked_at, r.released_at AS released_at,
             r.release_level AS release_level, r.emergency_reason AS emergency_reason,
-            r.previous_deploy_order_code AS previous_deploy_order_code
+            r.previous_deploy_order_code AS previous_deploy_order_code,
+            r.interconnect + 0 AS interconnect
             """;
 
     private final ReleaseRepository releaseRepository;
@@ -201,6 +202,11 @@ public class ReleaseService {
                 ? "STRICT" : cmd.gateMode().trim().toUpperCase();
         if (!List.of("STRICT", "LOOSE").contains(gateMode)) {
             throw RequirementErrors.validation("gateMode 只能是 STRICT/LOOSE");
+        }
+        // r52 R3：时间窗以 planned_release_date 为锚，列为 NOT NULL；缺失时给 400 而不是让
+        // 数据库抛约束（此前表现为 HTTP 500）。回退到 end_date 的分支只在规则层/单测里可达。
+        if (cmd.plannedReleaseDate() == null) {
+            throw RequirementErrors.validation("plannedReleaseDate 必填（发布单提交时间窗以它为锚）");
         }
         if (cmd.startDate() != null && cmd.endDate() != null && cmd.endDate().isBefore(cmd.startDate())) {
             throw RequirementErrors.validation("endDate 不能早于 startDate");
@@ -450,6 +456,27 @@ public class ReleaseService {
         writeLevel(id, scope.tenantId(), after);
         auditService.record("RELEASE_LEVEL_UPDATE", BIZ_TYPE, id, Map.of(
                 "before", before.levelMap(), "after", after.asMap()));
+        return toView(release);
+    }
+
+    /**
+     * r52（契约 §4 {@code PUT /releases/{id}}）：标记版本是否需要联调报告。
+     *
+     * <p>只改这一个字段，且只允许在发布前改：PUBLISHED/CANCELLED 之后改标记会让已经提交的
+     * 生产发版单"事后被要求补报告"，所以晚于锁定的请求一律 409 releaseLocked。</p>
+     */
+    @Transactional
+    public ReleaseView updateInterconnect(long id, Boolean interconnect) {
+        DataScope scope = TenantContext.require();
+        ReleaseEntity release = requireVisible(id);
+        if (!STATUS_PLAN.equals(release.getStatus()) && !STATUS_LOCKED.equals(release.getStatus())) {
+            throw RequirementErrors.releaseLocked(id);
+        }
+        boolean next = Boolean.TRUE.equals(interconnect);
+        release.setInterconnect(next);
+        release.setUpdatedBy(scope.userId());
+        releaseRepository.save(release);
+        auditService.record("RELEASE_INTERCONNECT_UPDATE", BIZ_TYPE, id, Map.of("interconnect", next));
         return toView(release);
     }
 
@@ -769,7 +796,8 @@ public class ReleaseService {
                 entity.getPlannedReleaseDate(), entity.getGateMode(), entity.getLockedAt(),
                 entity.getReleasedAt(), actionsOf(entity.getStatus()),
                 state.releaseLevel(), ReleaseLevel.label(state.releaseLevel()),
-                state.emergencyReason(), state.previousDeployOrderCode());
+                state.emergencyReason(), state.previousDeployOrderCode(),
+                Boolean.TRUE.equals(entity.getInterconnect()));
     }
 
     private List<String> actionsOf(String status) {
@@ -806,7 +834,9 @@ public class ReleaseService {
                 levelOf(row),
                 ReleaseLevel.label(levelOf(row)),
                 com.example.req.requirement.Rows.str(row, "emergency_reason"),
-                com.example.req.requirement.Rows.str(row, "previous_deploy_order_code"));
+                com.example.req.requirement.Rows.str(row, "previous_deploy_order_code"),
+                com.example.req.requirement.Rows.toLong(
+                        com.example.req.requirement.Rows.object(row, "interconnect")) != 0L);
     }
 
     private static String levelOf(Map<String, Object> row) {
@@ -947,6 +977,10 @@ public class ReleaseService {
     /** 发起审批的回执：谁被解析成审批链，前端才能直接跳进去（AC-1 的可核对口径）。 */
     public record StartResult(long instanceId, long releaseId, long definitionId,
                               Integer definitionVersion, List<String> nodeKeys) {
+    }
+
+    /** r52：{@code PUT /releases/{id}} 的请求体（只承载 interconnect，其余字段走各自专用端点）。 */
+    public record UpdateInterconnect(Boolean interconnect) {
     }
 
     /** 改等级入参（三字段与创建同源，NORMAL 时后两个忽略）。 */

@@ -183,7 +183,8 @@ public final class RequirementViews {
                               String gateMode, LocalDateTime lockedAt, LocalDateTime releasedAt,
                               List<String> allowedActions,
                               String releaseLevel, String releaseLevelLabel,
-                              String emergencyReason, String previousDeployOrderCode) {
+                              String emergencyReason, String previousDeployOrderCode,
+                              boolean interconnect) {
 
         /** 老调用点兼容：不带等级字段时按常规发布展示。 */
         public ReleaseView(Long id, String code, String name, Long domainId, String status,
@@ -192,7 +193,18 @@ public final class RequirementViews {
                            List<String> allowedActions) {
             this(id, code, name, domainId, status, startDate, endDate, plannedReleaseDate, gateMode,
                     lockedAt, releasedAt, allowedActions, ReleaseLevel.NORMAL,
-                    ReleaseLevel.label(ReleaseLevel.NORMAL), null, null);
+                    ReleaseLevel.label(ReleaseLevel.NORMAL), null, null, false);
+        }
+
+        /** r52 兼容：没有 interconnect 列的调用点（列表原生 SQL 之外的旧构造）默认不要求联调。 */
+        public ReleaseView(Long id, String code, String name, Long domainId, String status,
+                           LocalDate startDate, LocalDate endDate, LocalDate plannedReleaseDate,
+                           String gateMode, LocalDateTime lockedAt, LocalDateTime releasedAt,
+                           List<String> allowedActions, String releaseLevel, String releaseLevelLabel,
+                           String emergencyReason, String previousDeployOrderCode) {
+            this(id, code, name, domainId, status, startDate, endDate, plannedReleaseDate, gateMode,
+                    lockedAt, releasedAt, allowedActions, releaseLevel, releaseLevelLabel,
+                    emergencyReason, previousDeployOrderCode, false);
         }
     }
 

@@ -25,6 +25,18 @@ public class DeployApprovalCallback implements ApprovalCallback {
         return BIZ_TYPE;
     }
 
+    /**
+     * r52：同一份状态机服务三条审批链（REQ_DEPLOY 老单 + REQ_USER_TEST + REQ_PROD_RELEASE）。
+     * 引擎按 bizType 找回调，所以匹配要覆盖三种；{@code bizType()} 仍返回老值，
+     * 让"我注册在哪个定义上"这类既有读取不受影响。
+     */
+    @Override
+    public boolean handles(String bizType) {
+        return DeployOrderService.APPROVAL_BIZ_TYPE.equals(bizType)
+                || DeployOrderService.APPROVAL_BIZ_TYPE_USER_TEST.equals(bizType)
+                || DeployOrderService.APPROVAL_BIZ_TYPE_PROD_RELEASE.equals(bizType);
+    }
+
     @Override
     public void onApproved(long bizId, long instanceId) {
         deployOrderService.onApprovalApproved(bizId);

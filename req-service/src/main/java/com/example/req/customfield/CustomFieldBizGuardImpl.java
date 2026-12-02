@@ -37,7 +37,11 @@ public class CustomFieldBizGuardImpl implements CustomFieldBizGuard {
             "RELEASE", "`release`",
             "DEPLOY_ORDER", "deploy_order",
             // r51：复盘单。迁移给了 project_id，所以它同时进 PROJECT_AWARE。
-            "RETROSPECTIVE", "retrospective");
+            "RETROSPECTIVE", "retrospective",
+            // r52：两类发布单与 DEPLOY_ORDER 同一张表（biz_id = deploy_order.id），
+            // 只是字段集按 order_type 区分。挂 deploy_order 才能复用「单据存在且本租户可见」这条守卫。
+            "DEPLOY_USER_TEST", "deploy_order",
+            "DEPLOY_PROD_RELEASE", "deploy_order");
 
     /**
      * 带 {@code project_id} 列的业务表。r49 只给 {@code requirement} 加了项目维度，
