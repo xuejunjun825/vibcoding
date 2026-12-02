@@ -184,7 +184,7 @@ public class ApprovalCenterService {
             return Map.of();
         }
         for (DocumentSummaryProvider provider : documents) {
-            if (instance.getBizType().equals(provider.bizType())) {
+            if (provider.handles(instance.getBizType())) {
                 try {
                     // 实例重载：单据摘要读 SUBMIT 快照，而不是业务对象的当前值（r26）。
                     Map<String, Object> summary = provider.summary(instance, viewerId);

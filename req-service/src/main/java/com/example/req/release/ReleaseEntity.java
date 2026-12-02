@@ -47,6 +47,13 @@ public class ReleaseEntity {
     @Column(name = "planned_release_date", nullable = false)
     private LocalDate plannedReleaseDate;
 
+    /**
+     * r52（V28）：版本是否要求生产发版单附联调报告。BIT(1) 列，JPA 侧按 Boolean 读写
+     * （MySQL BIT(1) 的 JDBC 映射在 Hibernate 6 下是 Boolean，无需方言覆盖）。
+     */
+    @Column(name = "interconnect", nullable = false)
+    private Boolean interconnect = Boolean.FALSE;
+
     /** STRICT / LOOSE */
     @Column(name = "gate_mode", nullable = false, length = 8)
     private String gateMode;
@@ -130,6 +137,9 @@ public class ReleaseEntity {
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public LocalDate getPlannedReleaseDate() { return plannedReleaseDate; }
     public void setPlannedReleaseDate(LocalDate plannedReleaseDate) { this.plannedReleaseDate = plannedReleaseDate; }
+    public Boolean getInterconnect() { return interconnect; }
+    public void setInterconnect(Boolean interconnect) { this.interconnect = interconnect; }
+    public boolean isInterconnectRequired() { return Boolean.TRUE.equals(interconnect); }
     public String getGateMode() { return gateMode; }
     public void setGateMode(String gateMode) { this.gateMode = gateMode; }
     public LocalDateTime getLockedAt() { return lockedAt; }

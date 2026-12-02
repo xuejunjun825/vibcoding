@@ -72,8 +72,22 @@ public class DeployOrderService {
      */
     public static final String BIZ_TYPE_RELEASE = "RELEASE";
 
-    /** 审批流单据类型（§4.8 需求发布）。 */
+    /** 审批流单据类型（§4.8 需求发布）。老单（V28 之前创建）继续走这条，不迁移。 */
     public static final String APPROVAL_BIZ_TYPE = "REQ_DEPLOY";
+
+    // ---- r52 发布单据化（契约 §3/§5）：单据类型决定审批链与环境白名单 ----
+
+    /** 用户测试单。 */
+    public static final String ORDER_TYPE_USER_TEST = "USER_TEST";
+
+    /** 生产发版单。 */
+    public static final String ORDER_TYPE_PROD_RELEASE = "PROD_RELEASE";
+
+    /** 用户测试单审批链（契约 §5 R6，单级 QA 会签）。 */
+    public static final String APPROVAL_BIZ_TYPE_USER_TEST = "REQ_USER_TEST";
+
+    /** 生产发版单审批链（契约 §5 R6，PMO → PLATFORM_ADMIN）。 */
+    public static final String APPROVAL_BIZ_TYPE_PROD_RELEASE = "REQ_PROD_RELEASE";
 
     public static final List<String> ENVS = List.of("TEST", "UAT", "PROD");
 
@@ -87,12 +101,18 @@ public class DeployOrderService {
     private static final String ACTION_SUBMIT = "SUBMIT";
     private static final String ACTION_EXECUTION = "EXECUTION";
     private static final String ACTION_NO_GO_CONFIRM = "NO_GO_CONFIRM";
+    /** r52 R7/R8 审计动作；契约 §5 R8 的机器码由 biz_type=DEPLOY_ORDER + action 组合表达。 */
+    private static final String ACTION_UPDATE = "UPDATE";
+    private static final String ACTION_USER_TEST_RESULT = "USER_TEST_RESULT";
 
     /**
      * 自定义字段（r50）：提交前必填拦截。setter 注入——本类构造器已有 20 个参数且被既有单测
      * 直接 new（同 RequirementService 的 pdrReview/followQuery 手法）。
      */
     private com.example.req.customfield.CustomFieldService customFieldService;
+
+    /** r52 R4：联调报告必须是"挂在本单上的附件"，setter 注入（同 customFieldService，避免改 20 参构造器）。 */
+    private com.example.req.attachment.AttachmentRepository attachmentRepository;
 
     private final DeployOrderRepository repository;
     private final DeployOrderRequirementRepository orderRequirementRepository;
@@ -166,18 +186,32 @@ public class DeployOrderService {
         this.customFieldService = customFieldService;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAttachmentRepository(com.example.req.attachment.AttachmentRepository attachmentRepository) {
+        this.attachmentRepository = attachmentRepository;
+    }
+
     // ------------------------------------------------------------------ 查询
 
     @Transactional(readOnly = true)
     public RequirementViews.Page<DeployViews.OrderRow> page(Long releaseId, String env, String status,
                                                             int page, int size) {
+        return page(releaseId, env, status, null, page, size);
+    }
+
+    /** r52：列表支持 orderType 过滤（契约 §4）；空/null = 不过滤。 */
+    @Transactional(readOnly = true)
+    public RequirementViews.Page<DeployViews.OrderRow> page(Long releaseId, String env, String status,
+                                                            String orderType, int page, int size) {
         DataScope scope = TenantContext.require();
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 200);
         boolean domainFilter = scope.domainIds() != null && !scope.domainIds().isEmpty();
         List<Long> domainIds = domainFilter ? new ArrayList<>(scope.domainIds()) : List.of(-1L);
-        var result = repository.search(scope.tenantId(), releaseId == null ? 0L : releaseId,
-                normalizeEnv(env), normalizeStatus(status), domainFilter, domainIds,
+        String orderTypeFilter = orderType == null || orderType.isBlank()
+                ? "" : orderType.trim().toUpperCase();
+        var result = repository.searchByType(scope.tenantId(), releaseId == null ? 0L : releaseId,
+                normalizeEnv(env), normalizeStatus(status), orderTypeFilter, domainFilter, domainIds,
                 PageRequest.of(safePage - 1, safeSize));
         Map<Long, String> releaseNames = releaseNames(result.getContent().stream()
                 .map(DeployOrderEntity::getReleaseId).toList(), scope.tenantId());
@@ -222,9 +256,21 @@ public class DeployOrderService {
             throw DeployErrors.validation("releaseId 必填");
         }
         ReleaseEntity release = releaseService.requireVisible(cmd.releaseId());
-        String env = normalizeEnv(cmd.env());
+        // r52 R1：类型先定，环境再按类型校验。targetEnv 是契约 §4 的新名字，env 保留兼容
+        // （老前端/脚本仍在传 env）；两者都给时以 targetEnv 为准。
+        String orderType = ReleaseOrderRules.normalizeOrderType(cmd.orderType());
+        String env = normalizeEnv(firstNonBlank(cmd.targetEnv(), cmd.env()));
         if (env.isEmpty() || !ENVS.contains(env)) {
             throw DeployErrors.validation("env 只能是 " + String.join("/", ENVS));
+        }
+        // 契约 §3 + V29：显式给 orderType → 按类型校验环境；只给 targetEnv 不给类型 → 生产发版；
+        // 两者都不给 → legacy（老脚本/老夹具的载荷形态），R1–R4 全部跳过，审批走 REQ_DEPLOY。
+        boolean legacyPayload = orderType == null
+                && (cmd.targetEnv() == null || cmd.targetEnv().isBlank());
+        String effectiveType = legacyPayload ? null
+                : (orderType == null ? ORDER_TYPE_PROD_RELEASE : orderType);
+        if (effectiveType != null) {
+            ReleaseOrderRules.requireValidTargetEnv(effectiveType, env);
         }
         LocalDateTime windowStart = parseTime(cmd.windowStart());
         LocalDateTime windowEnd = parseTime(cmd.windowEnd());
@@ -252,6 +298,14 @@ public class DeployOrderService {
         entity.setCode(codeGenerator.next("DEP", scope.tenantId()));
         entity.setReleaseId(release.getId());
         entity.setEnv(env);
+        entity.setOrderType(effectiveType);
+        // R2 的"固化"发生在提交时（选中一张 EXECUTED+PASS 的用户测试单）；
+        // 创建时允许显式指定（前端从候选列表里选），提交时会再校验一次资格。
+        entity.setUserTestOrderId(cmd.userTestOrderId());
+        if (cmd.interopReportAttachmentId() != null && cmd.interopReportAttachmentId() <= 0) {
+            throw DeployErrors.validation("interopReportAttachmentId 必须是正整数");
+        }
+        entity.setInteropReportAttachmentId(cmd.interopReportAttachmentId());
         entity.setWindowStart(windowStart);
         entity.setWindowEnd(windowEnd);
         entity.setArtifactVersion(trimToNull(cmd.artifactVersion()));
@@ -272,6 +326,7 @@ public class DeployOrderService {
         detail.put("code", saved.getCode());
         detail.put("releaseId", saved.getReleaseId());
         detail.put("env", env);
+        detail.put("orderType", effectiveType);
         detail.put("requirementCount", requirementIds.size());
         auditService.record(ACTION_CREATE, BIZ_TYPE, saved.getId(), detail);
         return toDetail(saved);
@@ -341,15 +396,11 @@ public class DeployOrderService {
             throw DeployErrors.illegalTransition("submit", order.getStatus());
         }
         requireNoGoConfirmed(order, cmd);
-        // r50 R3：发布单提交前校验 {@code biz_type=RELEASE} 的必填自定义字段。
-        // 位置在准入评估之前：这是「资料不全」，不是「准入不通过」——不写准入快照，
-        // 用户补齐字段后重提，轮次不增、失败项不脏。RELEASE 的自定义字段按版本挂
-        // （biz_id = release.id），所以拦截对象是 order.getReleaseId() 而不是单据 id。
-        if (customFieldService != null) {
-            customFieldService.requireRequiredFields(DeployOrderService.BIZ_TYPE_RELEASE,
-                    order.getReleaseId());
-        }
         ReleaseEntity release = releaseService.requireVisible(order.getReleaseId());
+        // r52 契约 §5 的校验顺序：自定义字段 → 两段式(R2) → 时间窗(R3) → 联调报告(R4)，
+        // 全部排在既有九项准入之前：资料不全/条件不满足不是"准入不通过"，
+        // 不写准入快照，用户补齐后重提，轮次不增、失败项不脏。
+        requireReleaseOrderRules(order, release, scope);
         // ③ 计划未批真拦（AC-12）：排在准入之前——这条拒绝不写准入快照，更不写提交快照（轮次不增）。
         planGuard.requireApproved(order.getReleaseId(), admissionEvaluator.requirementIds(order));
         // ④ 版本必须 LOCKED（AC-14）：版本被驳回回 PLAN 后不再锁定，发布单不能带着旧准入继续提交。
@@ -389,6 +440,63 @@ public class DeployOrderService {
         detail.put("gateResult", gate == null ? null : gate.result());
         auditService.record("STATE_CHANGE", BIZ_TYPE, order.getId(), detail);
         return new DeployViews.SubmitResult(order.getStatus());
+    }
+
+    /**
+     * r52 提交前的单据化规则（契约 §5，顺序固定）：类型/环境 → 自定义字段必填 → R2 两段式
+     * → R3 时间窗 → R4 联调报告。全部在既有 9 项准入之前，命中即返回 4xx（不写准入快照）。
+     *
+     * <p>老单（orderType=null）只走 r50 的自定义字段那一步，字段仍挂在版本上（bizId=releaseId）：
+     * 库里存在 V28 之前创建的单据，它们没有用户测试单、也不知道自己的类型，用新规则回判会把
+     * 在途单据全部卡死（契约 S7 的回归口径）。</p>
+     */
+    private void requireReleaseOrderRules(DeployOrderEntity order, ReleaseEntity release, DataScope scope) {
+        String orderType = order.getOrderType();
+        if (ReleaseOrderRules.isLegacy(orderType)) {
+            if (customFieldService != null) {
+                customFieldService.requireRequiredFields(BIZ_TYPE_RELEASE, order.getReleaseId());
+            }
+            return;
+        }
+        // ① 类型/环境（创建时已校验；这里再挡一次"建单后被改过"的行）
+        ReleaseOrderRules.requireValidTargetEnv(orderType, order.getEnv());
+        // ② 自定义字段（按类型挂到本单：bizType=DEPLOY_*，bizId=order.id）
+        if (customFieldService != null) {
+            customFieldService.requireRequiredFields(customFieldBizType(orderType), order.getId());
+        }
+        if (ORDER_TYPE_PROD_RELEASE.equals(orderType)) {
+            List<DeployOrderEntity> candidates = repository
+                    .findByTenantIdAndReleaseIdAndOrderTypeOrderByIdDesc(
+                            scope.tenantId(), order.getReleaseId(), ORDER_TYPE_USER_TEST);
+            DeployOrderEntity userTest = ReleaseOrderRules.selectUserTest(order, candidates);
+            if (userTest != null && userTest.getId() != null) {
+                List<DeployOrderEntity> usedBy = repository.findByTenantIdAndUserTestOrderIdAndOrderType(
+                        scope.tenantId(), userTest.getId(), ORDER_TYPE_PROD_RELEASE);
+                ReleaseOrderRules.requireNotReused(order, userTest, usedBy);
+                // 固化：之后 R2 只认这一张，用户测试单事后被改回 FAIL 也不会"换一张"继续提交。
+                order.setUserTestOrderId(userTest.getId());
+            }
+        }
+        LocalDate plannedDate = ReleaseOrderRules.plannedDate(release);
+        ReleaseOrderRules.requireSubmitWindow(orderType, plannedDate, LocalDate.now());
+        boolean attachmentExists = order.getInteropReportAttachmentId() != null
+                && attachmentRepository != null
+                && attachmentRepository.findByTenantIdAndBizTypeAndBizIdOrderByIdAsc(
+                        scope.tenantId(), BIZ_TYPE, order.getId()).stream()
+                .anyMatch(attachment -> order.getInteropReportAttachmentId().equals(attachment.getId()));
+        ReleaseOrderRules.requireInteropReport(orderType, Boolean.TRUE.equals(release.getInterconnect()),
+                order.getReleaseId(), order.getInteropReportAttachmentId(), attachmentExists);
+    }
+
+    /** 自定义字段的 bizType 跟着单据类型走；老单沿用 r50 的 RELEASE（按版本挂字段）。 */
+    static String customFieldBizType(String orderType) {
+        if (ORDER_TYPE_USER_TEST.equals(orderType)) {
+            return "DEPLOY_USER_TEST";
+        }
+        if (ORDER_TYPE_PROD_RELEASE.equals(orderType)) {
+            return "DEPLOY_PROD_RELEASE";
+        }
+        return BIZ_TYPE_RELEASE;
     }
 
     /**
@@ -500,12 +608,13 @@ public class DeployOrderService {
      * @return 本轮要固化进快照的定义版本与节点 key（提交成功后由 {@link #captureSnapshot} 使用）
      */
     private ApprovalStart startApproval(DeployOrderEntity order, ReleaseEntity release, DataScope scope) {
+        String bizType = ReleaseOrderRules.approvalBizType(order.getOrderType());
         ApprovalEngine engine = approvalEngine.getIfAvailable();
         if (engine == null) {
-            throw DeployErrors.approvalNotConfigured();
+            throw DeployErrors.approvalNotConfigured(bizType);
         }
         String level = ReleaseLevel.normalise(flowSnapshotService.releaseLevel(order.getReleaseId()));
-        long definitionId = flowBindings.requireDefinitionId(scope.tenantId(), APPROVAL_BIZ_TYPE, level);
+        long definitionId = flowBindings.requireDefinitionId(scope.tenantId(), bizType, level);
         WorkflowRegistry.ResolvedWorkflow resolved = workflows.byId(definitionId);
         List<String> nodeKeys = resolved == null ? List.of()
                 : resolved.definition().nodes().stream()
@@ -514,7 +623,7 @@ public class DeployOrderService {
                         .toList();
         // 已在本单上跑过（挂起/失败重试）就不重复发起：引擎会以 ILLEGAL_TRANSITION 拒绝。
         var running = instanceRepository.findFirstByTenantIdAndBizTypeAndBizIdAndActiveFlag(
-                scope.tenantId(), APPROVAL_BIZ_TYPE, order.getId(), ApprovalInstance.ACTIVE);
+                scope.tenantId(), bizType, order.getId(), ApprovalInstance.ACTIVE);
         if (running.isPresent()) {
             // 复用既有实例：快照记的是<b>这个实例</b>钉住的定义版本，不是刚解析出来的那条。
             ApprovalInstance instance = running.get();
@@ -526,13 +635,17 @@ public class DeployOrderService {
         attributes.put("forcedRelease", order.isForcedRelease());
         attributes.put("requirementCount", admissionEvaluator.requirementIds(order).size());
         attributes.put("releaseLevel", level);
+        // 老单没有类型（V28 之前的数据）：不放空值，StartApproval 的属性表用 Map.copyOf 拒 null。
+        if (order.getOrderType() != null) {
+            attributes.put("orderType", order.getOrderType());
+        }
         try {
-            engine.start(new StartApproval(APPROVAL_BIZ_TYPE, order.getId(), null, release.getDomainId(),
+            engine.start(new StartApproval(bizType, order.getId(), null, release.getDomainId(),
                     attributes, definitionId, null));
         } catch (ApprovalException ex) {
             if (ApprovalException.NO_WORKFLOW.equals(ex.code())
                     || ApprovalException.APPROVER_UNRESOLVED.equals(ex.code())) {
-                throw DeployErrors.approvalNotConfigured();
+                throw DeployErrors.approvalNotConfigured(bizType);
             }
             throw ex;
         }
@@ -649,6 +762,88 @@ public class DeployOrderService {
         return toDetail(order);
     }
 
+    /**
+     * r52：只改 targetEnv（契约 §4 的 {@code PUT /deploy-orders/{id}}）。
+     *
+     * <p>类型与两段式的固化链一旦确定就不能改：改类型等于换一条审批链和一套准入规则，
+     * 在途实例会和新定义对不上；换用户测试单等于绕过"已执行通过"的留痕。</p>
+     */
+    @Transactional
+    public DeployViews.OrderDetail update(long id, UpdateCmd cmd) {
+        DataScope scope = TenantContext.require();
+        DeployOrderEntity order = requireVisible(id);
+        if (!DeployOrderStates.canSubmit(order.getStatus())) {
+            throw DeployErrors.illegalTransition("update", order.getStatus());
+        }
+        if (cmd != null && cmd.orderType() != null && !cmd.orderType().isBlank()) {
+            String requested = ReleaseOrderRules.normalizeOrderType(cmd.orderType());
+            String current = order.getOrderType() == null ? ORDER_TYPE_PROD_RELEASE : order.getOrderType();
+            if (!current.equals(requested)) {
+                throw DeployErrors.immutableOrderType(current, requested);
+            }
+        }
+        if (cmd != null && cmd.userTestOrderId() != null
+                && !cmd.userTestOrderId().equals(order.getUserTestOrderId())) {
+            throw DeployErrors.immutableUserTestLink(order.getUserTestOrderId(), cmd.userTestOrderId());
+        }
+        if (cmd != null && cmd.targetEnv() != null) {
+            String env = normalizeEnv(cmd.targetEnv());
+            if (env.isEmpty() || !ENVS.contains(env)) {
+                throw DeployErrors.validation("targetEnv 只能是 " + String.join("/", ENVS));
+            }
+            ReleaseOrderRules.requireValidTargetEnv(order.getOrderType(), env);
+            order.setEnv(env);
+        }
+        if (cmd != null && cmd.interopReportAttachmentId() != null) {
+            order.setInteropReportAttachmentId(cmd.interopReportAttachmentId());
+        }
+        order.setUpdatedBy(scope.userId());
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("env", order.getEnv());
+        detail.put("orderType", order.getOrderType());
+        detail.put("interopReportAttachmentId", order.getInteropReportAttachmentId());
+        auditService.record(ACTION_UPDATE, BIZ_TYPE, order.getId(), detail);
+        return toDetail(order);
+    }
+
+    /**
+     * r52 R7：登记用户测试结果（{@code PUT /deploy-orders/{id}/user-test-result}）。
+     *
+     * <p>PASS 是唯一能解锁生产发版单的事件：写 {@code execution_result=PASS}、{@code status=EXECUTED}、
+     * {@code ended_at}。FAIL 只写结果不动状态——单据仍可补材料后重新登记，但绝不能被生产单选中。</p>
+     *
+     * <p>只允许 USER_TEST 单：生产单的结果来自 {@code POST /execution}（SUCCESS/FAILED/ROLLED_BACK），
+     * 两条状态机不混用，否则一张生产单可以用 PASS 直接跳到 EXECUTED。</p>
+     */
+    @Transactional
+    public DeployViews.OrderDetail recordUserTestResult(long id, UserTestResultCmd cmd) {
+        DataScope scope = TenantContext.require();
+        DeployOrderEntity order = requireVisible(id);
+        if (!ORDER_TYPE_USER_TEST.equals(order.getOrderType())) {
+            throw DeployErrors.notUserTestOrder(id, order.getOrderType());
+        }
+        String result = cmd == null || cmd.result() == null ? "" : cmd.result().trim().toUpperCase();
+        if (!"PASS".equals(result) && !"FAIL".equals(result)) {
+            throw DeployErrors.invalidUserTestResult(cmd == null ? null : cmd.result());
+        }
+        if (!DeployOrderStates.canRecordUserTestResult(order.getStatus())) {
+            throw DeployErrors.illegalTransition("user-test-result", order.getStatus());
+        }
+        order.setExecutionResult(result);
+        order.setExecutionNote(trimToNull(cmd.note()));
+        if ("PASS".equals(result)) {
+            order.setStatus(DeployOrderStates.EXECUTED);
+            order.setEndedAt(LocalDateTime.now());
+        }
+        order.setUpdatedBy(scope.userId());
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("result", result);
+        detail.put("status", order.getStatus());
+        detail.put("note", order.getExecutionNote());
+        auditService.record(ACTION_USER_TEST_RESULT, BIZ_TYPE, order.getId(), detail);
+        return toDetail(order);
+    }
+
     // ------------------------------------------------------------------ 统计
 
     /** 发布统计：成功率/平均耗时/失败原因分布，口径全部来自单据明细（{@link DeployStatsCalculator}）。 */
@@ -679,7 +874,7 @@ public class DeployOrderService {
         order.setStatus(DeployOrderStates.APPROVED);
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("status", DeployOrderStates.APPROVED);
-        detail.put("via", APPROVAL_BIZ_TYPE);
+        detail.put("via", ReleaseOrderRules.approvalBizType(order.getOrderType()));
         auditService.record("STATE_CHANGE", BIZ_TYPE, order.getId(), detail);
     }
 
@@ -714,10 +909,9 @@ public class DeployOrderService {
     // ------------------------------------------------------------------ 视图
 
     private DeployViews.OrderDetail toDetail(DeployOrderEntity order) {
-        String releaseName = releaseRepository.findByIdAndTenantId(order.getReleaseId(),
-                        order.getTenantId())
-                .map(ReleaseEntity::getName)
-                .orElse(null);
+        ReleaseEntity release = releaseRepository.findByIdAndTenantId(order.getReleaseId(),
+                order.getTenantId()).orElse(null);
+        String releaseName = release == null ? null : release.getName();
         List<DeployViews.Step> steps = readSteps(order.getSteps());
         List<DeployViews.RequirementRow> requirements = admissionEvaluator.facts(order).stream()
                 .map(fact -> new DeployViews.RequirementRow(fact.id(), fact.code(), fact.type(), fact.status(),
@@ -738,8 +932,9 @@ public class DeployOrderService {
         // r30：等级继承版本（只读）、逐级审批阶梯、最新快照 + 轮次条。
         // 没有快照时是 null/[]，而不是伪造的"第 0 轮"——"还没提交过"和"提交过但什么都没记"必须能区分。
         String releaseLevel = ReleaseLevel.normalise(flowSnapshotService.releaseLevel(order.getReleaseId()));
+        String approvalBizType = ReleaseOrderRules.approvalBizType(order.getOrderType());
         ApprovalLevelProjector.Mount mount = approvalLevelProjector.mount(order.getTenantId(),
-                APPROVAL_BIZ_TYPE, order.getId());
+                approvalBizType, order.getId());
         FlowChainViews.FlowSnapshotView snapshot = flowSnapshotService.latest(order.getId());
         List<FlowChainViews.FlowSnapshotSummary> snapshotHistory = flowSnapshotService.history(order.getId());
         return new DeployViews.OrderDetail(order.getId(), order.getCode(), order.getReleaseId(), releaseName,
@@ -754,14 +949,46 @@ public class DeployOrderService {
                 releaseLevel,
                 mount.levels(),
                 snapshot,
-                snapshotHistory);
+                snapshotHistory,
+                // r52：类型/环境/两段式/联调/时间窗。userTestStatus 现查（用户测试单可能在本单之后才执行）。
+                order.getOrderType(), order.getEnv(), order.getUserTestOrderId(),
+                userTestStatus(order), order.getInteropReportAttachmentId(),
+                release != null && Boolean.TRUE.equals(release.getInterconnect()),
+                submitWindow(order, release));
+    }
+
+    /** 两段式链上那张用户测试单的当前状态；没关联/查不到返回 null（JSON 里字段缺失，前端按"无"展示）。 */
+    private String userTestStatus(DeployOrderEntity order) {
+        Long userTestOrderId = order.getUserTestOrderId();
+        if (userTestOrderId == null) {
+            return null;
+        }
+        return repository.findByIdAndTenantId(userTestOrderId, order.getTenantId())
+                .map(DeployOrderEntity::getStatus)
+                .orElse(null);
+    }
+
+    /** R3 的只读投影：最晚提交日按类型的提前天数算，late 是"按今天算已经晚了"的提示位。 */
+    private DeployViews.SubmitWindow submitWindow(DeployOrderEntity order, ReleaseEntity release) {
+        LocalDate plannedDate = ReleaseOrderRules.plannedDate(release);
+        LocalDate mustSubmitBefore = ReleaseOrderRules.mustSubmitBefore(order.getOrderType(), plannedDate);
+        if (plannedDate == null) {
+            return null;
+        }
+        return new DeployViews.SubmitWindow(plannedDate, mustSubmitBefore,
+                ReleaseOrderRules.isLate(order.getOrderType(), plannedDate, LocalDate.now()));
     }
 
     private DeployViews.OrderRow toRow(DeployOrderEntity order, String releaseName) {
+        return toRow(order, releaseName, userTestStatus(order));
+    }
+
+    private DeployViews.OrderRow toRow(DeployOrderEntity order, String releaseName, String userTestStatus) {
         return new DeployViews.OrderRow(order.getId(), order.getCode(), order.getReleaseId(), releaseName,
                 order.getEnv(), order.getStatus(), order.getWindowStart(), order.getWindowEnd(),
                 order.getArtifactVersion(), order.getOwnerId(), null, order.isForcedRelease(),
-                order.getCreatedAt());
+                order.getCreatedAt(), order.getOrderType(), order.getUserTestOrderId(),
+                order.getInteropReportAttachmentId() != null, userTestStatus);
     }
 
     private Map<Long, String> releaseNames(Collection<Long> releaseIds, long tenantId) {
@@ -864,6 +1091,10 @@ public class DeployOrderService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    private static String firstNonBlank(String first, String second) {
+        return first != null && !first.isBlank() ? first : second;
+    }
+
     // ------------------------------------------------------------------ 请求体
 
     /**
@@ -872,7 +1103,27 @@ public class DeployOrderService {
      */
     public record CreateOrder(Long releaseId, String env, String windowStart, String windowEnd,
                               String artifactVersion, List<Map<String, Object>> steps, String rollbackPlan,
-                              String impact, Long ownerId, List<Long> requirementIds) {
+                              String impact, Long ownerId, List<Long> requirementIds,
+                              // r52：orderType 缺省 PROD_RELEASE；targetEnv 优先于 env（契约 §4）。
+                              String orderType, String targetEnv, Long userTestOrderId,
+                              Long interopReportAttachmentId) {
+
+        /** r50 兼容构造器：既有调用点（含单测）只传 10 个字段。 */
+        public CreateOrder(Long releaseId, String env, String windowStart, String windowEnd,
+                           String artifactVersion, List<Map<String, Object>> steps, String rollbackPlan,
+                           String impact, Long ownerId, List<Long> requirementIds) {
+            this(releaseId, env, windowStart, windowEnd, artifactVersion, steps, rollbackPlan,
+                    impact, ownerId, requirementIds, null, null, null, null);
+        }
+    }
+
+    /** r52 局部更新：类型/链接只用于"请求值与现值相同"的幂等回放，不同即 409。 */
+    public record UpdateCmd(String orderType, String targetEnv, Long userTestOrderId,
+                            Long interopReportAttachmentId) {
+    }
+
+    /** r52 R7 请求体。 */
+    public record UserTestResultCmd(String result, String note) {
     }
 
     public record ExecutionCmd(String result, String startedAt, String endedAt, String note, Long defectId) {

@@ -12,6 +12,7 @@ import {
   requestReleaseApproval,
   updateReleaseLevel,
 } from '@/api/req'
+import { updateReleaseInterconnect } from '@/api/deploy'
 import { ApiError } from '@/api/client'
 import { gateApi, releaseQualityApi } from '@/api/quality'
 import {
@@ -232,6 +233,7 @@ async function load(): Promise<void> {
   try {
     dict.ensure()
     detail.value = await getRelease(releaseId.value)
+    syncInterconnect()
     void loadIntegration()
   } catch (err) {
     error.value = messageOf(err)
@@ -239,6 +241,59 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+/* ---------------- 涉互联互通（r52）：决定生产发版单是否必须上传联调报告 ---------------- */
+const interconnect = ref(false)
+const interconnectSaving = ref(false)
+const interconnectError = ref('')
+/**
+ * 契约 §4 说 release 增 interconnect，但当前后端 ReleaseView 还没回传该字段。
+ * 读不到时不能默默当 false（会让用户误以为没开），标记出来并在 UI 上写明「保存后需重新核对」。
+ */
+const interconnectMissingField = ref(false)
+
+function syncInterconnect(): void {
+  const value = (detail.value as { interconnect?: boolean | null } | null)?.interconnect
+  if (value === undefined) {
+    interconnectMissingField.value = true
+    interconnect.value = false
+    return
+  }
+  interconnectMissingField.value = false
+  interconnect.value = Boolean(value)
+}
+
+async function saveInterconnect(value: string | number | boolean): Promise<void> {
+  const next = Boolean(value)
+  interconnectSaving.value = true
+  interconnectError.value = ''
+  try {
+    await updateReleaseInterconnect(releaseId.value, next)
+    interconnect.value = next
+    ElMessage.success(next ? '已开启涉互联互通：生产发版单必须上传联调报告' : '已关闭涉互联互通')
+    // 服务端若已回传该字段，重新拉一次让开关与库内状态一致
+    try {
+      detail.value = await getRelease(releaseId.value)
+      syncInterconnect()
+    } catch {
+      /* 刷新失败不影响保存结果；开关保持本地已保存值 */
+    }
+  } catch (err) {
+    interconnect.value = !next
+    interconnectError.value = interconnectErrorText(err)
+  } finally {
+    interconnectSaving.value = false
+  }
+}
+
+function interconnectErrorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'HTTP_404' || err.code === 'HTTP_405') {
+      return '版本更新接口尚未支持 interconnect（后端未部署 r52 端点），开关暂时无法保存。'
+    }
+  }
+  return messageOf(err)
 }
 
 /* ---------------- 集成设置（DESIGN I7 / AC-4.4、AC-5.5） ---------------- */
@@ -815,6 +870,24 @@ function statusOfMilestone(status?: string): string {
             <p class="muted small">
               版本级默认值：需求没单独配置时继承这里。改动只影响后续同步，不追溯已生成的快照。
             </p>
+            <div class="intg-row">
+              <span class="intg-label">涉互联互通</span>
+              <el-switch
+                :model-value="interconnect"
+                size="small"
+                :loading="interconnectSaving"
+                :disabled="integrationLoading || interconnectSaving || !canEdit"
+                aria-label="开启后生产发版单必须上传联调报告"
+                @update:model-value="saveInterconnect"
+              />
+            </div>
+            <p class="muted small intg-hint">
+              打开后，生产发版单必须上传联调报告才能提交（服务端 409 INTEROP_REPORT_REQUIRED）；用户测试申请不受影响。
+            </p>
+            <p v-if="interconnectMissingField" class="muted small intg-hint">
+              当前后端版本详情未回传 interconnect 字段：开关状态无法从服务端读回，保存后请刷新页面核对（契约缺口）。
+            </p>
+            <p v-if="interconnectError" class="intg-error" role="alert">{{ interconnectError }}</p>
             <div class="intg-row">
               <span class="intg-label">MR 合并自动推进</span>
               <el-switch

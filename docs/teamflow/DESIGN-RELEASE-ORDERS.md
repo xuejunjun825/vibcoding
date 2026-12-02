@@ -24,7 +24,7 @@
 
 | 表 | 新增列 | 说明 |
 |---|---|---|
-| `deploy_order` | `order_type VARCHAR(20) NOT NULL DEFAULT 'PROD_RELEASE'` | `USER_TEST`（用户测试申请，目标准生产）/ `PROD_RELEASE`（发版申请，目标生产）；老数据一律 `PROD_RELEASE` |
+| `deploy_order` | `order_type VARCHAR(20) NULL` | `USER_TEST`（用户测试申请，目标准生产）/ `PROD_RELEASE`（发版申请，目标生产）；**V28 先给库存行落默认 `PROD_RELEASE`，V29 把列放宽为 NULL**——新单不传类型即 legacy（跳过 R1–R4），避免老脚本/老夹具被新规则拦死 |
 | `deploy_order` | `user_test_order_id BIGINT NULL` | 生产发版单固化的「前置用户测试单」id（提交时写入，之后不可改） |
 | `deploy_order` | `interop_report_attachment_id BIGINT NULL` | 涉互联互通时上传的联调报告附件 id |
 | `release` | `interconnect BIT(1) NOT NULL DEFAULT b'0'` | 版本是否涉互联互通（决定生产发版是否强制联调报告） |
@@ -35,7 +35,7 @@
 
 | 方法 | 路径 | 变更 |
 |---|---|---|
-| POST | `/deploy-orders` | 新增 `orderType`、`targetEnv`（替代直接写 `env`，保留兼容）、可选 `userTestOrderId`、可选 `interopReportAttachmentId` |
+| POST | `/deploy-orders` | 新增 `orderType`、`targetEnv`（替代直接写 `env`，保留兼容）、可选 `userTestOrderId`、可选 `interopReportAttachmentId`。**两者都不传 = legacy 载荷**（orderType 落 NULL，跳过 R1–R4，审批走 `REQ_DEPLOY`，见 V29） |
 | GET | `/deploy-orders` | 新增过滤 `orderType`、`releaseId`；列表行返回 `orderType` / `userTestOrderId` / `interopRequired` |
 | GET | `/deploy-orders/{id}` | 返回 `orderType`、`targetEnv`、`userTestOrderId`、`userTestStatus`、`interopReportAttachmentId`、`interopRequired`、`submitWindow`（见 §6 R3，含 `plannedDate`/`mustSubmitBefore`/`late`） |
 | PUT | `/releases/{id}` | 接受 `interconnect`（布尔） |
@@ -46,10 +46,11 @@
 
 - **R1 类型与目标环境**：`USER_TEST` → `env ∈ {TEST, UAT}`；`PROD_RELEASE` → `env = PROD`。违规 400 `INVALID_TARGET_ENV`（detail: `{orderType, env, allowed[]}`）。创建后 `orderType` 不可改 → 409 `IMMUTABLE_ORDER_TYPE`。
 - **R2 两段式前置**：`PROD_RELEASE` 提交时，同版本必须存在 `order_type='USER_TEST'` 且 `status='EXECUTED'` 且 `execution_result='PASS'` 的单据；否则 409 `USER_TEST_REQUIRED`（detail: `{userTestOrderId?, status?, executionResult?}`，无单时 `status=null`）。命中后把 `user_test_order_id` 固化到本单；一张用户测试单只能支撑同版本的一张生产发版单（重复使用 409 `USER_TEST_ALREADY_USED`）。
-- **R3 提交时间窗**：计划日期取 `release.planned_release_date`，为空回退 `release.end_date`；`USER_TEST` 必须在计划日前 **≥3 天**提交，`PROD_RELEASE` 必须在计划日前 **≥1 天**。违规 409 `SUBMIT_WINDOW_EXCEEDED`（detail: `{orderType, plannedDate, mustSubmitBefore, now}`）。
+- **R3 提交时间窗**：计划日期取 `release.planned_release_date`（列为 `NOT NULL`，创建缺失时 API 返回 400 `VALIDATION_FAILED`；回退 `release.end_date` 的分支只在规则层/单测可达，数据面走不到）；`USER_TEST` 必须在计划日前 **≥3 天**提交，`PROD_RELEASE` 必须在计划日前 **≥1 天**。违规 409 `SUBMIT_WINDOW_EXCEEDED`（detail: `{orderType, plannedDate, mustSubmitBefore, now}`）。
 - **R4 联调报告条件必填**：`release.interconnect=1` 且 `order_type='PROD_RELEASE'` 时，`interop_report_attachment_id` 必须非空且附件存在（`biz_type='DEPLOY_ORDER'`、`biz_id=order.id`），否则 409 `INTEROP_REPORT_REQUIRED`。
 - **R5 自定义字段**：新增两个 bizType `DEPLOY_USER_TEST` / `DEPLOY_PROD_RELEASE`（`CustomFieldRules` 白名单、`CustomFieldBizGuardImpl` 挂 `deploy_order`），提交前 `requireRequiredFields(bizType, order.id)`；命中顺序在准入评估之前（与 r50 同：资料不全不写准入快照）。
-- **R6 独立审批链**：新增流程 bizType `REQ_USER_TEST`（单级：测试负责人 `QA` 会签 → 结束）与 `REQ_PROD_RELEASE`（两级：`PMO` 会签 → `PLATFORM_ADMIN` 会签）；`FlowChainSeedService.DEFAULTS` 追加两条定义（version 5/6，避免撞既有 v1–v4）与两个绑定槽；`DeployOrderService.APPROVAL_BIZ_TYPE` 按 `order_type` 选择。审批通过后提交才生效（沿用既有 `submit` 内的审批发起顺序）。
+- **R6 独立审批链**：新增流程 bizType `REQ_USER_TEST`（**单级：测试负责人 `QA` 会签**）与 `REQ_PROD_RELEASE`（**两级：`PMO` 会签 → `PLATFORM_ADMIN` 会签**）；`FlowChainSeedService.DEFAULTS` 追加两条定义（version 5/6，避免撞既有 v1–v4）与两个绑定槽；`DeployOrderService.APPROVAL_BIZ_TYPE` 按 `order_type` 选择。审批通过后提交才生效（沿用既有 `submit` 内的审批发起顺序）。
+  - **会签语义**：`mode=ALL` 指**该角色下所有启用用户**都要签（QA 有 qa1+qa2；PMO 有 tl1+vendor1；PLATFORM_ADMIN 为 admin）。只签一个人会停在 `PENDING_APPROVAL`，此时 `PUT …/user-test-result` 返回 409 `ILLEGAL_TRANSITION`——这是预期行为，门禁的审批循环必须覆盖全角色。
 - **R7 执行与收口**：`USER_TEST` 通过 `PUT …/user-test-result` 登记 `PASS` 后状态 `EXECUTED`；`PROD_RELEASE` 执行成功仍走既有 `releaseService.publish`（版本 → PUBLISHED）。
 - **R8 审计与幂等**：创建/提交/登记结果/附录审计 `DEPLOY_ORDER_CREATE`、`DEPLOY_ORDER_SUBMIT`、`DEPLOY_ORDER_USER_TEST_RESULT`；重复提交同状态 409 `ILLEGAL_TRANSITION`（沿用）；`user_test_order_id` 一经固化不可改（PUT 忽略或 409 `IMMUTABLE_USER_TEST_LINK`）。
 
@@ -70,11 +71,12 @@
 
 - **S1 类型与环境（5）**：USER_TEST + PROD → 400；PROD_RELEASE + UAT → 400；USER_TEST + UAT → 201；PROD_RELEASE + PROD → 201；改类型 → 409 `IMMUTABLE_ORDER_TYPE`。
 - **S2 两段式（6）**：无用户测试单时生产发版提交 → 409 `USER_TEST_REQUIRED`（detail.status=null）；用户测试单 UNTESTED 提交 → 409（detail.status=…）；登记 PASS → EXECUTED；再次提交生产发版 → 200 且 `userTestOrderId` 固化；第二张生产发版单复用同一用户测试单 → 409 `USER_TEST_ALREADY_USED`；用户测试单 FAIL → 生产发版 409。
-- **S3 时间窗（5）**：USER_TEST 在计划日前 2 天提交 → 409 `SUBMIT_WINDOW_EXCEEDED`（detail.mustSubmitBefore 精确到日）；前 3 天 → 通过（边界）；PROD_RELEASE 前 1 天 → 通过（边界）；前 0 天（当天）→ 409；`planned_release_date` 为空时回退 `end_date` 生效（detail.plannedDate 与回退值一致）。
+- **S3 时间窗（5）**：USER_TEST 在计划日前 2 天提交 → 409 `SUBMIT_WINDOW_EXCEEDED`（detail.mustSubmitBefore 精确到日）；前 3 天 → 时间窗层放行（可能被后续准入拦，判据是「不是 409 且 code≠SUBMIT_WINDOW_EXCEEDED」）；PROD_RELEASE 前 1 天 → 时间窗层放行；前 0 天（当天）→ 409；计划日回退口径以**三证**形式断言（运行时 `plannedDate` 锚定 + 规则层回退分支源码 + `ReleaseOrderRulesTest` 单测），因为列为 `NOT NULL` 数据面不可达。
 - **S4 联调报告（4）**：`interconnect=1` 且未传附件 → 409 `INTEROP_REPORT_REQUIRED`；传了不存在的附件 id → 409；传真实附件 → 通过；`interconnect=0` 时不要求附件（不改既有通）。
 - **S5 自定义字段（4）**：两 bizType 生效集正确；PROD 缺必填 → 400 `FIELD_REQUIRED`（detail.fieldCode）；补齐后通过；USER_TEST 字段不污染 PROD 的单（各查各的）。
 - **S6 独立审批链（4）**：USER_TEST 提交生成 `REQ_USER_TEST` 实例且首节点为 QA 会签；PROD_RELEASE 生成 `REQ_PROD_RELEASE` 且首节点为 PMO；两条链实例互不复用；绑定槽 `GET /admin/flow-bindings` 能看到两条新默认。
-- **S7 回归与负向自检（2）**：既有单形态发布单（不传 orderType，默认 PROD_RELEASE）全链路仍 200；负向自检跳过前置校验会红（变异：把 `USER_TEST_REQUIRED` 判定短路后该条必红）。
+  - 实例查询用既有 `GET /approvals/todo?page=1&size=200`（按 `.items[].bizType/bizId/nodeName` 匹配）；仓库**没有** `GET /approvals/instances`。
+- **S7 回归与负向自检（2）**：老形态载荷（`orderType` 与 `targetEnv` 都不传）→ `order_type` 落 NULL 即 legacy，R1–R4 全部跳过、审批走 `REQ_DEPLOY`，提交仍 200；负向自检用「变异必红」：把已 PASS 的用户测试单改回 FAIL 后同一判定翻红（不是跳过）。
 - **S8 清理（2）**：teardown 后按 id/标题 tag 双口径残留 0；演示数据未被改动（`DEMO-REL-1` interconnect=0、发布单数不变）。
 
 ## 9. 明确不做

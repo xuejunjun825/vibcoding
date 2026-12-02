@@ -8,7 +8,9 @@ import {
   getDeployFlowSnapshot,
   getDeployOrder,
   recordExecution,
+  uploadAttachment,
 } from '@/api/req'
+import { orderTypeLabel, registerUserTestResult, updateDeployOrder } from '@/api/deploy'
 import { ApiError, http } from '@/api/client'
 import type {
   AdmissionCounts,
@@ -44,7 +46,7 @@ import { messageOf } from '@/views/req/platform'
  * 构建卡 5s 轮询、制品卡只读本地快照，首屏不向 Jenkins/GitLab/Sonar/Nexus 发起任何外呼。
  * 409 原地展示逐条规则差额；强制放行入口已退役，历史记录只读展示，执行结果单独登记。
  */
-const ENVS: Record<string, string> = { DEV: '开发', TEST: '测试', STAGING: '预发', PROD: '生产' }
+const ENVS: Record<string, string> = { DEV: '开发', TEST: '测试', UAT: '准生产', STAGING: '预发', PROD: '生产' }
 const RESULTS = [
   { value: 'SUCCESS', label: '成功' },
   { value: 'FAILED', label: '失败' },
@@ -53,7 +55,7 @@ const RESULTS = [
 
 const route = useRoute()
 const router = useRouter()
-const { can } = usePermission()
+const { can, canAction } = usePermission()
 
 const detail = ref<DeployOrderDetail | null>(null)
 const admission = ref<AdmissionSnapshot | null>(null)
@@ -102,8 +104,43 @@ const submitBlockReason = computed(() => {
   if (missingChecklist.value) return '尚未完成准入校验，请先执行校验'
   if (!allPassed.value) return `准入未通过（${failedItems.value.length} 项），先修复再提交`
   if (detail.value?.status === 'SUCCESS' || detail.value?.status === 'ROLLED_BACK') return '已完成执行，无需再次提交'
+  // r52 R3：提交时间窗（服务端硬校验；这里只是把禁用原因说清楚）
+  if (submitWindowLate.value) {
+    return `已超过提交时间窗（须在 ${detail.value?.submitWindow?.mustSubmitBefore || '规定日期'} 前）`
+  }
+  // r52 R4：涉互联互通的生产发版单必须先挂上联调报告
+  if (interopRequired.value && !interopReportId.value) return '涉互联互通，须上传联调报告'
   return ''
 })
+
+/* ---------------- r52 发布单据化：类型 / 时间窗 / 联调报告 ---------------- */
+const orderType = computed(() => detail.value?.orderType ?? null)
+/** 只有明确是用户测试单才走「用户测试」视角；orderType 缺失（旧数据/旧后端）按生产单展示 */
+const isUserTestOrder = computed(() => orderType.value === 'USER_TEST')
+const isProdOrder = computed(() => orderType.value === 'PROD_RELEASE')
+const userTestStatus = computed(() => detail.value?.userTestStatus ?? null)
+const submitWindowLate = computed(() => detail.value?.submitWindow?.late === true)
+const interopRequired = computed(() => isProdOrder.value && detail.value?.interopRequired === true)
+const interopReportId = computed(() => detail.value?.interopReportAttachmentId ?? null)
+
+/** 生产发版单的前置用户测试未完成：黄条提示 + 指向对应测试单（§5 R2 硬校验，前端不假装通过） */
+const showUserTestBanner = computed(
+  () => isProdOrder.value && userTestStatus.value !== 'EXECUTED' && !isFinished.value,
+)
+/** 已完成（成功/回滚）的单子只读：不再提示时间窗/联调报告，免得把历史单据说成待办 */
+const isFinished = computed(() => ['SUCCESS', 'ROLLED_BACK'].includes(detail.value?.status ?? ''))
+const showWindowBanner = computed(() => submitWindowLate.value && !isFinished.value)
+/** 联调报告只能在还能提交的状态下回填（服务端 PUT 仅允许 DRAFT/REJECTED） */
+const canEditInterop = computed(() => ['DRAFT', 'REJECTED'].includes(detail.value?.status ?? ''))
+
+function goUserTestOrder(): void {
+  const target = detail.value?.userTestOrderId
+  if (target == null) {
+    void router.push({ name: 'deploy-orders', query: { orderType: 'USER_TEST', releaseId: String(detail.value?.releaseId ?? '') } })
+    return
+  }
+  void router.push({ name: 'deploy-order-detail', params: { id: target } })
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -119,11 +156,22 @@ async function load(): Promise<void> {
       await evaluate(true)
     }
   } catch (err) {
-    error.value = messageOf(err)
+    error.value = detailErrorText(err)
     detail.value = null
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * 详情加载失败：区分「单子不存在」（业务 404）与「端点还没上线」（HTTP_404/405）。
+ * 后者要给可执行的降级文案，而不是只说「请求的资源不存在」。
+ */
+function detailErrorText(err: unknown): string {
+  if (err instanceof ApiError && (err.code === 'HTTP_404' || err.code === 'HTTP_405')) {
+    return '发布单接口尚未上线（后端未部署 r52 端点）：无法读取发布单详情。部署后点「重试」即可。'
+  }
+  return messageOf(err)
 }
 
 /* ---------------- 分级审批与提交快照（r30） ---------------- */
@@ -239,6 +287,108 @@ async function doSubmit(acknowledgedSkipCount: number): Promise<void> {
   } finally {
     submitting.value = false
   }
+}
+
+/* ---------------- r52 联调报告上传（R4） ---------------- */
+const interopUploading = ref(false)
+const interopError = ref('')
+const interopInput = ref<HTMLInputElement | null>(null)
+
+function pickInteropReport(): void {
+  interopInput.value?.click()
+}
+
+async function onInteropFilePicked(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !detail.value) return
+  interopUploading.value = true
+  interopError.value = ''
+  try {
+    // 附件接口要求 bizType/bizId 与发布单对应（后端 R4 用 biz_type='DEPLOY_ORDER' + biz_id=order.id 校验）
+    const form = new FormData()
+    form.append('file', file)
+    form.append('bizType', 'DEPLOY_ORDER')
+    form.append('bizId', String(detail.value.id))
+    const attachment = await uploadAttachment(form)
+    await updateDeployOrder(detail.value.id, { interopReportAttachmentId: attachment.id })
+    ElMessage.success('联调报告已上传并关联到本发布单')
+    await load()
+  } catch (err) {
+    interopError.value = interopErrorText(err)
+  } finally {
+    interopUploading.value = false
+  }
+}
+
+/**
+ * 上传失败的降级：后端附件白名单还没开通 DEPLOY_ORDER（400 BIZ_TYPE_UNSUPPORTED）时，
+ * 不假装成功、也不允许提交——把缺口原样说给用户，提交按钮继续禁用并给出同一原因。
+ */
+function interopErrorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'BIZ_TYPE_UNSUPPORTED') {
+      return '后端附件服务尚未开通 DEPLOY_ORDER 业务类型（BIZ_TYPE_UNSUPPORTED），联调报告暂时无法上传；需后端开通该 bizType 后重试。'
+    }
+    if (err.code === 'HTTP_404' || err.code === 'HTTP_405') {
+      return '联调报告上传/关联接口尚未上线（后端未部署 r52 端点）；提交按钮将保持禁用。'
+    }
+  }
+  return messageOf(err)
+}
+
+/* ---------------- r52 用户测试单：登记执行结果（R7） ---------------- */
+const userTestOpen = ref(false)
+const userTestResult = ref<'PASS' | 'FAIL'>('PASS')
+const userTestNote = ref('')
+const userTestSaving = ref(false)
+const userTestError = ref('')
+/** 动作码优先；旧会话没有 actions 时回退到功能码，避免按钮无故消失 */
+const canRegisterUserTest = computed(() => canAction('deploy.action.execute') || can('deploy:execute'))
+/** R7：只有审批通过（或执行中）的用户测试单能登记结果；DRAFT 阶段按钮禁用并说明原因 */
+const userTestApprovable = computed(() => ['APPROVED', 'EXECUTING'].includes(detail.value?.status ?? ''))
+
+function openUserTestDialog(): void {
+  userTestResult.value = 'PASS'
+  userTestNote.value = ''
+  userTestError.value = ''
+  userTestOpen.value = true
+}
+
+async function submitUserTestResult(): Promise<void> {
+  if (!detail.value || userTestSaving.value) return
+  if (userTestResult.value === 'FAIL' && !userTestNote.value.trim()) {
+    userTestError.value = '登记 FAIL 必须填写备注：说明失败现象与下一步处理'
+    return
+  }
+  userTestSaving.value = true
+  userTestError.value = ''
+  try {
+    await registerUserTestResult(detail.value.id, {
+      result: userTestResult.value,
+      note: userTestNote.value.trim() || undefined,
+    })
+    ElMessage.success(userTestResult.value === 'PASS' ? '已登记 PASS，用户测试单置为已执行' : '已登记 FAIL，请修复后重新登记')
+    userTestOpen.value = false
+    await load()
+  } catch (err) {
+    userTestError.value = userTestErrorText(err)
+  } finally {
+    userTestSaving.value = false
+  }
+}
+
+function userTestErrorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'HTTP_404' || err.code === 'HTTP_405') {
+      return '登记用户测试结果接口尚未上线（后端未部署 r52 端点），暂时无法登记。'
+    }
+    if (err.code === 'USER_TEST_ALREADY_EXECUTED') {
+      return '该用户测试单已登记为已执行，不能重复登记。'
+    }
+  }
+  return messageOf(err)
 }
 
 /* ---------------- 制品（准入第 9 项） ---------------- */
@@ -453,7 +603,12 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
           <div class="title-row">
             <h1 class="page-head__title mono">{{ detail.code }}</h1>
             <StatusPill kind="deploy" :value="detail.status" />
-            <span class="env-tag" :class="`env-${String(detail.env).toLowerCase()}`">{{ envLabel(detail.env) }}环境</span>
+            <span v-if="detail.orderType" class="type-pill" :class="detail.orderType === 'USER_TEST' ? 'type-pill--neutral' : 'type-pill--primary'">
+              {{ orderTypeLabel(detail.orderType) }}
+            </span>
+            <span class="env-tag" :class="`env-${String(detail.targetEnv || detail.env).toLowerCase()}`">
+              {{ envLabel(detail.targetEnv || detail.env) }}环境
+            </span>
             <span class="level-tag" title="等级继承自版本，发布单内不可修改">等级 {{ deployLevelLabel }}</span>
             <span class="artifact">制品 {{ detail.artifactVersion || '—' }}</span>
           </div>
@@ -466,7 +621,27 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
         </div>
         <div class="page-head__actions">
           <el-button size="small" :loading="evaluating" @click="evaluate(false)">重新校验</el-button>
+          <!-- 用户测试单登记的是 PASS/FAIL（R7），不是发布执行结果，因此两条入口互斥 -->
           <el-button
+            v-if="isUserTestOrder"
+            type="primary"
+            size="small"
+            :disabled="detail.status === 'EXECUTED' || !canRegisterUserTest || !userTestApprovable"
+            :title="
+              detail.status === 'EXECUTED'
+                ? '已登记 PASS，不能重复登记'
+                : !canRegisterUserTest
+                  ? '需要权限：deploy.action.execute'
+                  : userTestApprovable
+                    ? ''
+                    : '用户测试单审批通过后才能登记执行结果'
+            "
+            @click="openUserTestDialog"
+          >
+            {{ detail.status === 'EXECUTED' ? '已登记通过' : '登记执行结果' }}
+          </el-button>
+          <el-button
+            v-else
             size="small"
             :disabled="!can('deploy:execute')"
             :title="can('deploy:execute') ? '' : '需要权限：deploy:execute'"
@@ -474,16 +649,18 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
           >
             登记执行结果
           </el-button>
-          <el-button
-            type="primary"
-            size="small"
-            :loading="submitting"
-            :disabled="Boolean(submitBlockReason)"
-            :title="submitBlockReason"
-            @click="requestSubmit"
-          >
-            {{ detail.status === 'FAILED' ? '重新发起' : skippedCount > 0 ? `提交发布申请（跳过 ${skippedCount} 项）` : '提交发布申请' }}
-          </el-button>
+          <!-- 外层 span 承载 title：禁用的 button 在部分浏览器不显示原生 tooltip -->
+          <span class="submit-wrap" :title="submitBlockReason">
+            <el-button
+              type="primary"
+              size="small"
+              :loading="submitting"
+              :disabled="Boolean(submitBlockReason)"
+              @click="requestSubmit"
+            >
+              {{ detail.status === 'FAILED' ? '重新发起' : skippedCount > 0 ? `提交发布申请（跳过 ${skippedCount} 项）` : '提交发布申请' }}
+            </el-button>
+          </span>
         </div>
       </header>
 
@@ -500,6 +677,60 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
           </span>
         </div>
       </el-tooltip>
+
+      <!-- 两段式：生产发版单的前置用户测试未完成（R2）。这里只提示 + 给入口，不假装已通过 -->
+      <div v-if="showUserTestBanner" class="user-test-banner" role="status">
+        <span class="user-test-banner__badge">前置用户测试</span>
+        <span class="user-test-banner__text">
+          需要先完成用户测试申请并登记 PASS。当前：
+          <b v-if="detail.userTestOrderId != null">
+            {{ userTestStatus ? `用户测试状态 ${userTestStatus}` : `已关联用户测试单 #${detail.userTestOrderId}（状态未返回）` }}
+          </b>
+          <b v-else>未关联用户测试单</b>
+          —— 未完成时提交生产发版会被服务端拒绝（409 USER_TEST_REQUIRED）。
+        </span>
+        <el-button v-if="detail.userTestOrderId != null" link type="primary" size="small" @click="goUserTestOrder">
+          查看用户测试单 #{{ detail.userTestOrderId }}
+        </el-button>
+        <el-button v-else link type="primary" size="small" @click="goUserTestOrder">本版本的用户测试单</el-button>
+      </div>
+
+      <!-- 提交时间窗（R3）：late 时提交按钮禁用，原因是服务端硬校验，不是前端拦截 -->
+      <div v-if="showWindowBanner" class="window-banner" role="alert">
+        <span class="window-banner__badge">已超过提交时间窗</span>
+        <span class="window-banner__text">
+          须在 {{ detail.submitWindow?.mustSubmitBefore || '规定日期' }} 前提交（计划发布日 {{ detail.submitWindow?.plannedDate || '—' }}）。
+          提交按钮已禁用；如仍需发布，请调整版本计划日期。
+        </span>
+      </div>
+
+      <!-- 联调报告（R4）：interopRequired 的生产发版单必须先挂附件，否则不让提交 -->
+      <section v-if="interopRequired && !isFinished" class="surface surface--pad interop-card">
+        <header class="interop-card__head">
+          <h2 class="section-title">联调报告</h2>
+          <span v-if="interopReportId" class="interop-card__ok">已上传（附件 #{{ interopReportId }}）</span>
+          <span v-else class="interop-card__missing">未上传：提交按钮保持禁用</span>
+        </header>
+        <p class="muted small interop-card__hint">
+          本版本已开启「涉互联互通」，生产发版单必须上传联调报告；附件须挂在当前发布单下（bizType=DEPLOY_ORDER）。
+        </p>
+        <div class="interop-card__actions">
+          <input ref="interopInput" type="file" class="interop-card__file" accept=".pdf,.doc,.docx,.md,.txt,.png,.jpg,.jpeg,.xlsx" @change="onInteropFilePicked" />
+          <el-button
+            size="small"
+            :loading="interopUploading"
+            :disabled="!canEditInterop"
+            :title="canEditInterop ? '' : '只有草稿/已驳回的发布单可以上传或更换联调报告'"
+            @click="pickInteropReport"
+          >
+            {{ interopReportId ? '重新上传联调报告' : '上传联调报告' }}
+          </el-button>
+          <el-button v-if="detail.releaseId" link type="primary" size="small" @click="router.push({ name: 'release-detail', params: { id: detail.releaseId } })">
+            查看版本互联互通设置
+          </el-button>
+        </div>
+        <p v-if="interopError" class="dialog-error" role="alert">{{ interopError }}</p>
+      </section>
 
       <ConclusionBar :tone="goNoGoTone" :title="goNoGoLabel" :hint="goNoGoHint" dense>
         <el-button
@@ -596,6 +827,32 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
           <section class="surface surface--pad side-block">
             <h2 class="section-title">发布基本信息</h2>
             <dl class="fields">
+              <dt>单据类型</dt>
+              <dd>
+                <span v-if="detail.orderType" class="type-pill" :class="detail.orderType === 'USER_TEST' ? 'type-pill--neutral' : 'type-pill--primary'">
+                  {{ orderTypeLabel(detail.orderType) }}
+                </span>
+                <span v-else class="muted">—（旧单或后端未返回）</span>
+              </dd>
+              <dt>目标环境</dt>
+              <dd>{{ envLabel(detail.targetEnv || detail.env) }}</dd>
+              <template v-if="isProdOrder">
+                <dt>前置用户测试</dt>
+                <dd>
+                  <template v-if="detail.userTestOrderId != null">
+                    <button type="button" class="link" @click="goUserTestOrder">#{{ detail.userTestOrderId }}</button>
+                    <span class="muted"> · {{ userTestStatus || '状态未返回' }}</span>
+                  </template>
+                  <span v-else class="ink-danger">未关联（提交前须完成用户测试）</span>
+                </dd>
+              </template>
+              <template v-if="detail.submitWindow">
+                <dt>提交时间窗</dt>
+                <dd>
+                  计划日 {{ detail.submitWindow.plannedDate || '—' }} · 须在 {{ detail.submitWindow.mustSubmitBefore || '—' }} 前
+                  <span v-if="detail.submitWindow.late" class="ink-danger">（已超期）</span>
+                </dd>
+              </template>
               <dt>发布等级</dt>
               <dd>{{ deployLevelLabel }}（继承版本）</dd>
               <dt>发布步骤</dt>
@@ -689,6 +946,34 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
       <template #footer>
         <el-button @click="executionOpen = false">取消</el-button>
         <el-button type="primary" :loading="execSaving" @click="submitExecution">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="userTestOpen" title="登记用户测试结果" width="520px" append-to-body>
+      <el-form label-position="top" size="small">
+        <el-form-item label="执行结果" required>
+          <el-radio-group v-model="userTestResult">
+            <el-radio-button value="PASS">PASS（通过）</el-radio-button>
+            <el-radio-button value="FAIL">FAIL（未通过）</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <p class="muted small user-test-dialog__hint">
+          登记 PASS 后用户测试单置为「已执行」，生产发版单才允许提交（R2）；登记 FAIL 可修复后重新登记。
+        </p>
+        <el-form-item :label="userTestResult === 'FAIL' ? '备注（必填）' : '备注（可选）'">
+          <el-input
+            v-model="userTestNote"
+            type="textarea"
+            :rows="3"
+            maxlength="300"
+            :placeholder="userTestResult === 'FAIL' ? '说明失败现象、影响与下一步处理' : '补充测试范围或结论'"
+          />
+        </el-form-item>
+      </el-form>
+      <p v-if="userTestError" class="dialog-error" role="alert">{{ userTestError }}</p>
+      <template #footer>
+        <el-button @click="userTestOpen = false">取消</el-button>
+        <el-button type="primary" :loading="userTestSaving" @click="submitUserTestResult">确认登记</el-button>
       </template>
     </el-dialog>
 
@@ -1098,6 +1383,105 @@ const legacyAdmission = computed(() => Boolean(admission.value?.legacy))
   margin: 8px 0 0;
   font-size: 12px;
   color: var(--danger-ink);
+}
+.type-pill {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.type-pill--neutral {
+  background: var(--color-info-bg);
+  color: var(--info-ink);
+}
+.type-pill--primary {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.user-test-banner,
+.window-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.user-test-banner {
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-bg);
+  color: var(--warning-ink);
+}
+.window-banner {
+  background: var(--color-danger-bg);
+  color: var(--danger-ink);
+}
+.user-test-banner__badge,
+.window-banner__badge {
+  flex: none;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--bg-card);
+}
+.user-test-banner__text,
+.window-banner__text {
+  flex: 1;
+  min-width: 240px;
+}
+.interop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.interop-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.interop-card__head .section-title {
+  margin: 0;
+}
+.interop-card__ok {
+  font-size: 12px;
+  color: var(--success-ink);
+}
+.interop-card__missing {
+  font-size: 12px;
+  color: var(--danger-ink);
+}
+.interop-card__hint {
+  margin: 0;
+}
+.interop-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* 原生 file input 只作为触发入口，视觉上隐藏但保留可访问性 */
+.interop-card__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.submit-wrap {
+  display: inline-flex;
+}
+
+.user-test-dialog__hint {
+  margin: -4px 0 12px;
 }
 @media (max-width: 1180px) {
   .columns {

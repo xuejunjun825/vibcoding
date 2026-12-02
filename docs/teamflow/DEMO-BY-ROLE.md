@@ -477,3 +477,22 @@ bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
 **隔离与权限现场可验证**：厂商账号读与自己无关的复盘 → 404，列表只含本人相关（**演示数据里两张演示复盘都不挂厂商承接的需求，所以 `vendor1` 看到 0 条是正确结果**；想看「厂商能看到 1 条」，把某条复盘关联到 `DEMO-R-09`/`DEMO-R-10`/`DEMO-R-11`（VEN-A 承接）即可）；跨租户 → 404；无 `retro.action.verify` 的人点「验证」→ 403。
 
 **一条命令**：`make retro-verify`（48 条：建单触发 9 / 五段与字段 6 / 状态机 7 / 措施与提醒 10 / 附件 4 / 双反查 3 / 隔离权限 4 / 负向自检与 teardown 5）。
+
+## 4.17 发布单据化：用户测试申请 / 发版申请（r52 新增）
+
+- **入口**：交付域 →「发布单」（`/deploy-orders`）；版本详情（`/releases/{id}`）里「涉互联互通」开关。
+- **两种单据**（新建时选，选定不可改）：
+  - `用户测试申请`（USER_TEST）→ 目标是**准生产**（`TEST`/`UAT`），只走 **QA 会签**一条链；
+  - `发版申请`（PROD_RELEASE）→ 目标是**生产**（`PROD`），走 **PMO → 平台管理员**两级链。
+- **四步演示**：
+  1. `pm` 在版本详情把「涉互联互通」打开（若要做 R4 演示）；
+  2. `pm` 新建「用户测试申请」→ 提交 → `qa1`/`qa2` 在审批中心会签通过 → 详情「登记执行结果」选 `PASS` → 状态 `EXECUTED`；
+  3. `pm` 新建「发版申请」→ 提交：服务端依次校验类型/环境、自定义字段必填、两段式前置（无用户测试单则 `409 USER_TEST_REQUIRED`）、提交时间窗（距计划日不足 1 天则 `409 SUBMIT_WINDOW_EXCEEDED`）、联调报告（`409 INTEROP_REPORT_REQUIRED`）→ 通过后进入 `REQ_PROD_RELEASE` 两级审批；
+  4. `tl1`（PMO）→ `admin`（平台管理员）会签通过 → 执行发布 → 版本 `PUBLISHED`。
+- **边界（都能复现）**：
+  - 一张用户测试单只能支撑同版本的一张生产发版单（第二张 `409 USER_TEST_ALREADY_USED`）；
+  - 用户测试单登记 `FAIL` 时生产单提交必被拦（`detail.executionResult=FAIL`）；
+  - 用户测试单需在审批通过后才能登记结果（DRAFT → `409 ILLEGAL_TRANSITION`）；
+  - 老单（未传 `orderType`）按 `PROD_RELEASE` 处理，行为不变。
+- **门禁**：`make release-order-verify`（32 条 S1–S8，含 teardown 双口径残留 0）。
+- **截图**：`docs/teamflow/demo-shots/r52-{1-list,2-blocked,3-interop}.png`。

@@ -127,6 +127,8 @@ class DeployOrderFlowTest {
         when(release.getTenantId()).thenReturn(TENANT);
         // r30：提交要求版本已 LOCKED（AC-14），本用例集测的是发布单自身的闸门。
         when(release.getStatus()).thenReturn(ReleaseService.STATUS_LOCKED);
+        // r52 R3：计划日固定在未来，时间窗不拦；老单（orderType=null）依旧跳过 R1–R4。
+        when(release.getPlannedReleaseDate()).thenReturn(java.time.LocalDate.now().plusDays(10));
 
         when(repository.findByIdAndTenantId(ORDER_ID, TENANT)).thenReturn(Optional.of(order));
         when(releaseService.requireVisible(RELEASE_ID)).thenReturn(release);
@@ -413,6 +415,20 @@ class DeployOrderFlowTest {
         when(codeGenerator.next("DEP", TENANT)).thenReturn("DEP-0001");
         when(admissionEvaluator.evaluateAndStore(any())).thenReturn(result(false));
         when(admissionEvaluator.allPassed(any())).thenReturn(false);
+        // r52：新建单默认 PROD_RELEASE，提交时 R2 要求同版本已有一张 EXECUTED+PASS 的用户测试单。
+        DeployOrderEntity passedUserTest = new DeployOrderEntity();
+        passedUserTest.setId(41L);
+        passedUserTest.setTenantId(TENANT);
+        passedUserTest.setCode("DEP-0041");
+        passedUserTest.setReleaseId(RELEASE_ID);
+        passedUserTest.setEnv("TEST");
+        passedUserTest.setOrderType("USER_TEST");
+        passedUserTest.setStatus("EXECUTED");
+        passedUserTest.setExecutionResult("PASS");
+        when(repository.findByTenantIdAndReleaseIdAndOrderTypeOrderByIdDesc(TENANT, RELEASE_ID, "USER_TEST"))
+                .thenReturn(List.of(passedUserTest));
+        when(repository.findByTenantIdAndUserTestOrderIdAndOrderType(TENANT, 41L, "PROD_RELEASE"))
+                .thenReturn(List.of());
 
         DeployViews.OrderDetail created = service.create(new DeployOrderService.CreateOrder(RELEASE_ID, "prod",
                 "2026-12-02T10:00:00+08:00", "2026-12-02T12:00:00+08:00", "1.4.0",

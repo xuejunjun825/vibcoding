@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>平台功能总览与角色演示手册</title>
+<title>DEMO-BY-ROLE</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -69,6 +69,9 @@ id="toc-415-自定义字段体系r50-新增">4.15 自定义字段体系（r50
 新增）</a></li>
 <li><a href="#416-项目复盘r51-新增" id="toc-416-项目复盘r51-新增">4.16
 项目复盘（r51 新增）</a></li>
+<li><a href="#417-发布单据化用户测试申请--发版申请r52-新增"
+id="toc-417-发布单据化用户测试申请--发版申请r52-新增">4.17
+发布单据化：用户测试申请 / 发版申请（r52 新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1488,4 +1491,49 @@ seq）；故障类复盘提交评审前必须上传事故报告附件，否则 4
 <p><strong>一条命令</strong>：<code>make retro-verify</code>（48
 条：建单触发 9 / 五段与字段 6 / 状态机 7 / 措施与提醒 10 / 附件 4 /
 双反查 3 / 隔离权限 4 / 负向自检与 teardown 5）。</p>
+<h2 id="417-发布单据化用户测试申请--发版申请r52-新增">4.17
+发布单据化：用户测试申请 / 发版申请（r52 新增）</h2>
+<ul>
+<li><strong>入口</strong>：交付域
+→「发布单」（<code>/deploy-orders</code>）；版本详情（<code>/releases/{id}</code>）里「涉互联互通」开关。</li>
+<li><strong>两种单据</strong>（新建时选，选定不可改）：
+<ul>
+<li><code>用户测试申请</code>（USER_TEST）→
+目标是<strong>准生产</strong>（<code>TEST</code>/<code>UAT</code>），只走
+<strong>QA 会签</strong>一条链；</li>
+<li><code>发版申请</code>（PROD_RELEASE）→
+目标是<strong>生产</strong>（<code>PROD</code>），走 <strong>PMO →
+平台管理员</strong>两级链。</li>
+</ul></li>
+<li><strong>四步演示</strong>：
+<ol type="1">
+<li><code>pm</code> 在版本详情把「涉互联互通」打开（若要做 R4
+演示）；</li>
+<li><code>pm</code> 新建「用户测试申请」→ 提交 →
+<code>qa1</code>/<code>qa2</code> 在审批中心会签通过 →
+详情「登记执行结果」选 <code>PASS</code> → 状态
+<code>EXECUTED</code>；</li>
+<li><code>pm</code> 新建「发版申请」→
+提交：服务端依次校验类型/环境、自定义字段必填、两段式前置（无用户测试单则
+<code>409 USER_TEST_REQUIRED</code>）、提交时间窗（距计划日不足 1 天则
+<code>409 SUBMIT_WINDOW_EXCEEDED</code>）、联调报告（<code>409 INTEROP_REPORT_REQUIRED</code>）→
+通过后进入 <code>REQ_PROD_RELEASE</code> 两级审批；</li>
+<li><code>tl1</code>（PMO）→ <code>admin</code>（平台管理员）会签通过 →
+执行发布 → 版本 <code>PUBLISHED</code>。</li>
+</ol></li>
+<li><strong>边界（都能复现）</strong>：
+<ul>
+<li>一张用户测试单只能支撑同版本的一张生产发版单（第二张
+<code>409 USER_TEST_ALREADY_USED</code>）；</li>
+<li>用户测试单登记 <code>FAIL</code>
+时生产单提交必被拦（<code>detail.executionResult=FAIL</code>）；</li>
+<li>用户测试单需在审批通过后才能登记结果（DRAFT →
+<code>409 ILLEGAL_TRANSITION</code>）；</li>
+<li>老单（未传 <code>orderType</code>）按 <code>PROD_RELEASE</code>
+处理，行为不变。</li>
+</ul></li>
+<li><strong>门禁</strong>：<code>make release-order-verify</code>（32 条
+S1–S8，含 teardown 双口径残留 0）。</li>
+<li><strong>截图</strong>：<code>docs/teamflow/demo-shots/r52-{1-list,2-blocked,3-interop}.png</code>。</li>
+</ul>
 </div></body></html>

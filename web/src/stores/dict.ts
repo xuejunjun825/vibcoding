@@ -139,6 +139,8 @@ const DEPLOY: Record<string, StatusMeta> = {
   SUCCESS: { label: '成功', tone: 'success' },
   FAILED: { label: '失败', tone: 'danger' },
   ROLLED_BACK: { label: '已回滚', tone: 'warning' },
+  /** r52：用户测试单登记 PASS 后的终态（不是发版成功，故不复用 SUCCESS 文案） */
+  EXECUTED: { label: '已执行', tone: 'success' },
 }
 
 /** 测试策略：同 Release 多版本，ACTIVE 唯一，旧版 RETIRED */

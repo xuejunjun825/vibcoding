@@ -371,6 +371,8 @@ public final class PermissionRouteTable {
                 action("req.release", "release.action.update")));
         rules.add(rule("PUT", "^/releases/\\d+/integration-settings$",
                 action("req.release", "release.action.update")));
+        // r52：PUT /releases/{id} 只改 interconnect（是否要求联调报告），属于编辑版本。
+        rules.add(rule("PUT", "^/releases/\\d+$", action("req.release", "release.action.update")));
         rules.add(rule("POST", "^/releases/\\d+/requirements$",
                 action("req.release", "release.action.update")));
         rules.add(rule("DELETE", "^/releases/\\d+/requirements/\\d+$",
@@ -392,6 +394,11 @@ public final class PermissionRouteTable {
                 action("deploy.orders", "deploy.action.execute")));
         rules.add(rule("POST", "^/artifacts/\\d+/promote$",
                 action("deploy.orders", "deploy.action.create")));
+        // r52：登记用户测试结果复用既有 execute 动作码（契约 §6 不新增动作码）。
+        rules.add(rule("PUT", "^/deploy-orders/\\d+/user-test-result$",
+                action("deploy.orders", "deploy.action.execute")));
+        // r52：改目标环境属于编辑单据，与创建同一动作码。
+        rules.add(rule("PUT", "^/deploy-orders/\\d+$", action("deploy.orders", "deploy.action.create")));
         rules.add(rule("POST", "^/deploy-orders$", action("deploy.orders", "deploy.action.create")));
         rules.add(rule(null, "^/(deploy-orders|artifacts|builds).*$", page("deploy.orders")));
 

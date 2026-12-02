@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -61,6 +62,15 @@ public class ReleaseController {
     public ReleaseDetail updateQualitySettings(@PathVariable long id,
                                                @RequestBody QualitySettings request) {
         return qualitySettingsService.update(id, request);
+    }
+
+    /**
+     * r52（契约 §4）：版本是否要求联调报告。只影响尚未提交的生产发版单（R4 在提交时读取）。
+     */
+    @PutMapping("/{id}")
+    public ReleaseView updateInterconnect(@PathVariable long id,
+                                          @RequestBody ReleaseService.UpdateInterconnect request) {
+        return releaseService.updateInterconnect(id, request == null ? null : request.interconnect());
     }
 
     @PostMapping("/{id}/requirements")

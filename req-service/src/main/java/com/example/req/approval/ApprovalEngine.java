@@ -705,7 +705,7 @@ public class ApprovalEngine {
             }
         }
         for (DocumentSummaryProvider provider : documents) {
-            if (instance.getBizType().equals(provider.bizType())) {
+            if (provider.handles(instance.getBizType())) {
                 try {
                     Map<String, Object> attributes = provider.attributes(
                             instance.getTenantId(), instance.getBizId());
@@ -721,7 +721,7 @@ public class ApprovalEngine {
     }
 
     private Optional<ApprovalCallback> callback(ApprovalInstance instance) {
-        return callbacks.stream().filter(cb -> instance.getBizType().equals(cb.bizType())).findFirst();
+        return callbacks.stream().filter(cb -> cb.handles(instance.getBizType())).findFirst();
     }
 
     private List<Long> resolverActiveUsers(long tenantId, Collection<Long> userIds) {

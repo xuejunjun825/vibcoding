@@ -25,13 +25,15 @@ public final class DeployOrderStates {
     public static final String SUCCESS = "SUCCESS";
     public static final String FAILED = "FAILED";
     public static final String ROLLED_BACK = "ROLLED_BACK";
+    /** r52 用户测试单：审批通过并登记结果 PASS 后的终态（生产发版单只认这一态）。 */
+    public static final String EXECUTED = "EXECUTED";
 
     public static final String ACTION_SUBMIT = "submit";
     public static final String ACTION_FORCE_RELEASE = "forceRelease";
     public static final String ACTION_EXECUTION = "execution";
 
     public static final List<String> STATES = List.of(DRAFT, PENDING_APPROVAL, APPROVED, REJECTED,
-            EXECUTING, SUCCESS, FAILED, ROLLED_BACK);
+            EXECUTING, SUCCESS, FAILED, ROLLED_BACK, EXECUTED);
 
     private DeployOrderStates() {
     }
@@ -49,7 +51,16 @@ public final class DeployOrderStates {
     }
 
     public static boolean isTerminal(String status) {
-        return SUCCESS.equals(status) || FAILED.equals(status) || ROLLED_BACK.equals(status);
+        return SUCCESS.equals(status) || FAILED.equals(status) || ROLLED_BACK.equals(status)
+                || EXECUTED.equals(status);
+    }
+
+    /**
+     * r52 R7：只有审批通过（或已在执行）的用户测试单可以登记结果。
+     * FAIL 不回退状态——单据仍是 APPROVED，可以补材料后重新登记；PASS 才进 EXECUTED 终态。
+     */
+    public static boolean canRecordUserTestResult(String status) {
+        return APPROVED.equals(status) || EXECUTING.equals(status);
     }
 
     public static boolean isExecutionResult(String result) {

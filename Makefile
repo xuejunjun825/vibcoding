@@ -162,3 +162,8 @@ custom-field-verify: ## 自定义字段门禁 S1–S8 共 46 条（6 bizType × 
 .PHONY: retro-verify
 retro-verify: ## 复盘门禁 S1–S8 共 48 条（建单触发/五段与自定义字段/状态机/措施闭环/故障附件/双向反查/隔离权限/负向自检；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
 	@./scripts/retro-verify.sh
+
+# ---- r52 发布单据化 (20261202-r52) ----
+.PHONY: release-order-verify
+release-order-verify: ## 发布单据化门禁 S1–S8 共 32 条（类型/环境 R1、两段式 R2、时间窗 R3、联调报告 R4、自定义字段 R5、独立审批链 R6、回归与负向自检、清理；先 make platform-up && platform-seed 且 flyway=28；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/release-order-verify.sh

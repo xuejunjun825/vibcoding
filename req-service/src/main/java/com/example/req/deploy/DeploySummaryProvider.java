@@ -42,6 +42,14 @@ public class DeploySummaryProvider implements DocumentSummaryProvider {
         return BIZ_TYPE;
     }
 
+    /** r52：三条发布单审批链共用同一份摘要（用户测试单/生产发版单/老单）。 */
+    @Override
+    public boolean handles(String bizType) {
+        return DeployOrderService.APPROVAL_BIZ_TYPE.equals(bizType)
+                || DeployOrderService.APPROVAL_BIZ_TYPE_USER_TEST.equals(bizType)
+                || DeployOrderService.APPROVAL_BIZ_TYPE_PROD_RELEASE.equals(bizType);
+    }
+
     @Override
     public Map<String, Object> attributes(long tenantId, long bizId) {
         DeployOrderEntity order = deployOrderRepository.findByIdAndTenantId(bizId, tenantId).orElse(null);

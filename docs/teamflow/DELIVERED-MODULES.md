@@ -270,7 +270,7 @@
 | 演示数据 | REQUIREMENT 3 字段（cost_center / impact_systems / go_live_window）+ DEFECT `root_cause_type` + RELEASE `release_train`，共 4–5 条定义、15+ 条值；**演示字段一律非必填**（必填会拦所有脚本创建的演示/夹具需求，必填语义由门禁自建定义证明） |
 | 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-cf` + `qa-cf` + `fe-cf` + Lead 集成），全部门禁与验收保留 |
 
-## 21. 项目复盘（r51）
+## 22. 项目复盘（r51）
 
 | 维度 | 事实 |
 |---|---|
@@ -283,3 +283,13 @@
 | 门禁 | `make retro-verify` → `scripts/retro-verify.sh` **48 条**（S1 建单触发 9 / S2 五段与字段 6 / S3 状态机 7 / S4 措施与提醒 10 / S5 附件 4 / S6 双反查 3 / S7 隔离权限 4 / S8 负向自检 + teardown 5）；3 条负向自检（tenantId 不放大范围、缺陷 P1→P2 后建单变红、required 开关翻转）、`--dry-run`/`--static-only` 17 条、teardown 双口径残留 0 |
 | 单测 | `mvn -pl req-service -am test` → **632**（新增 `RetroRulesTest` 13 / `RetroErrorsTest` 7 / `RetrospectiveServiceTest` 14） |
 | 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-retro` + `qa-retro` + `fe-retro` + Lead 集成） |
+
+## 23. 发布单据化：用户测试申请 / 发版申请（r52）
+
+- **迁移**：`V28__release_orders.sql` — `deploy_order` 加 `order_type`（`USER_TEST`|`PROD_RELEASE`，老数据默认后者）、`user_test_order_id`、`interop_report_attachment_id`，索引 `idx_do_type(tenant_id,release_id,order_type)`、`idx_do_user_test(tenant_id,user_test_order_id)`；`release` 加 `interconnect BIT(1)`。
+- **规则**：R1 类型↔目标环境（`USER_TEST`→`TEST|UAT`、`PROD_RELEASE`→`PROD`，改类型 409 `IMMUTABLE_ORDER_TYPE`）；R2 两段式前置（生产单需同版本 `USER_TEST` 单 `status=EXECUTED` 且 `execution_result=PASS`，否则 409 `USER_TEST_REQUIRED`；一单只能撑一张生产单，重复 409 `USER_TEST_ALREADY_USED`）；R3 提交时间窗（`planned_release_date` 为锚：`USER_TEST` ≥3 天、`PROD_RELEASE` ≥1 天，409 `SUBMIT_WINDOW_EXCEEDED`）；R4 涉互联互通（`release.interconnect=1` 的生产单必须挂 `DEPLOY_ORDER` 附件，409 `INTEROP_REPORT_REQUIRED`）；R5 自定义字段两个新 bizType（`DEPLOY_USER_TEST`/`DEPLOY_PROD_RELEASE`）；R6 独立审批链（`REQ_USER_TEST` v5 单级 QA 会签、`REQ_PROD_RELEASE` v6 两级 PMO→PLATFORM_ADMIN，`wf_flow_binding` 6→12 槽）；R7 `PUT /deploy-orders/{id}/user-test-result` 登记 `PASS|FAIL`；R8 审计 `DEPLOY_ORDER_USER_TEST_RESULT` 等。
+- **接口**：`POST /deploy-orders`（收 `orderType/targetEnv`）、`PUT /deploy-orders/{id}`（改类型/换前置单均 409 不可变）、`GET /deploy-orders?orderType=`、`PUT /deploy-orders/{id}/user-test-result`、`PUT /releases/{id}`（`interconnect`）。
+- **计数**：**不变** 页 41 / 功能码 64 / 动作 90 / 每角色 195 / 授权 2145；Flyway **27→28**。附件白名单新增 `DEPLOY_ORDER`（pdf/docx/xlsx/png/jpg/zip/csv/md 与 PDR 同一份）。
+- **门禁**：`make release-order-verify` **32 条**（S1 类型环境 5 / S2 两段式 6 / S3 时间窗 5 / S4 联调 4 / S5 自定义字段 4 / S6 审批链 4 / S7 回归与变异自检 2 / S8 清理 2），连跑两次 32/32；单测 **673**。
+- **演示数据**：`DEMO-REL-1` 保持 `interconnect=0`、不新增版本与发布单；两条 `DEPLOY_*` 演示字段均为非必填。
+- **执行方式**：离线 Agent Teams（TeamFlow 宿主 `subagents` 注册表为空）。

@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,9 +38,10 @@ public class DeployOrderController {
             @RequestParam(required = false) Long releaseId,
             @RequestParam(required = false) String env,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderType,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.page(releaseId, env, status, page, size);
+        return service.page(releaseId, env, status, orderType, page, size);
     }
 
     @GetMapping("/stats")
@@ -112,5 +114,25 @@ public class DeployOrderController {
     public DeployViews.OrderDetail execution(@PathVariable long id,
                                              @RequestBody DeployOrderService.ExecutionCmd cmd) {
         return service.recordExecution(id, cmd);
+    }
+
+    /**
+     * r52：只改目标环境（契约 §4）。类型与两段式链接不可改——请求里带上相同值算幂等，
+     * 带不同值 409 {@code IMMUTABLE_ORDER_TYPE} / {@code IMMUTABLE_USER_TEST_LINK}。
+     */
+    @PutMapping("/{id}")
+    public DeployViews.OrderDetail update(@PathVariable long id,
+                                          @RequestBody DeployOrderService.UpdateCmd cmd) {
+        return service.update(id, cmd);
+    }
+
+    /**
+     * r52 R7：登记用户测试结果。PASS 把单据推进 EXECUTED（生产发版单只认这一态），
+     * FAIL 只记结果、状态留 APPROVED 以便补材料后重登。权限走路由表的 {@code deploy.action.execute}。
+     */
+    @PutMapping("/{id}/user-test-result")
+    public DeployViews.OrderDetail userTestResult(@PathVariable long id,
+                                                  @RequestBody DeployOrderService.UserTestResultCmd cmd) {
+        return service.recordUserTestResult(id, cmd);
     }
 }

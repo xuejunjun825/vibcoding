@@ -133,7 +133,7 @@ check_eq "每个角色恰好 195 行（64+41+90 之外无缺口）" 0 "${THIN}" 
 FLYWAY="$(one "SELECT MAX(CAST(version AS UNSIGNED)) FROM flyway_schema_history WHERE success = 1")"
 # r46：V21__report_definition_dataset_width.sql（报表数据集列宽）是当前最高版本；
 # 本条同时兜住「V17–V21 迁移没跑成功」——版本落后会让后续所有授权断言在错库上假绿。
-check_eq "Flyway 最新成功版本 = 27" 27 "${FLYWAY}" \
+check_eq "Flyway 最新成功版本 = 29" 29 "${FLYWAY}" \
     "V27__retrospective.sql 未执行（先 make platform-up）"
 
 BAD_TENANTS="$(one "SELECT COUNT(*) FROM (
