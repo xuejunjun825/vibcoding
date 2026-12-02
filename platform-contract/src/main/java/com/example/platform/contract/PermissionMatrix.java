@@ -127,7 +127,12 @@ public final class PermissionMatrix {
             // ---- r49 四级项目模型（append-only）----
             // 项目组/产品/模块的主数据维护。契约 §6：只给 PLATFORM_ADMIN 与 PMO；
             // DEV/QA/VENDOR_* 必须 DENY，由 RbacSeeder 显式写 DENY 行（矩阵默认即 DENY）。
-            "project:manage");
+            "project:manage",
+            // ---- r51 项目复盘（append-only；DESIGN-RETROSPECTIVE §6）----
+            // retro:view 是页面码（11 个角色全开，厂商只读也意味着能进页面）；
+            // retro:manage 是写口（建单/改单/改状态），分配见 build() 末尾。
+            "retro:view",
+            "retro:manage");
 
     /**
      * Role codes, matching PRD §6.1 and {@code sys_role.code} seeded by SeedService.
@@ -409,6 +414,22 @@ public final class PermissionMatrix {
         // 以防止将来有人给这些角色加「读主数据」的功能码时把写能力一并带进来。
         allow(matrix, "PLATFORM_ADMIN", "project:manage");
         allow(matrix, "PMO", "project:manage");
+
+        // ---- r51: 项目复盘（append-only）----
+        // retro:view 对十一个角色全开：它是「能不能进复盘页」，不是「能看到哪张单」——行级范围
+        // 由 DataScope（domain/vendor）与 ProjectScope 收口，按角色关掉读页面只会让厂商看不见
+        // 自己交付的复盘（契约 §6「VENDOR_PM 只读」）。
+        for (String role : ROLES) {
+            allow(matrix, role, "retro:view");
+        }
+        // 写口：PLATFORM_ADMIN 已由 catch-all 持有；PMO 全权、PRODUCT / SUB_BUSINESS_LEADER
+        // 「建与改」（契约 §6）。DEV/QA 是 RESTRICTED —— 页面可用、自己名下的措施可改，
+        // 建单与改他人单在服务层按 ALLOW 收口（requireWritable / create）。
+        allow(matrix, "PMO", "retro:manage");
+        allow(matrix, "PRODUCT", "retro:manage");
+        allow(matrix, "SUB_BUSINESS_LEADER", "retro:manage");
+        restrict(matrix, "DEV", "retro:manage");
+        restrict(matrix, "QA", "retro:manage");
 
         // ---- r24: 第 11 个内置角色「厂商项目经理」（VENDOR_PM） ----
         // 12 ALLOW / 1 RESTRICTED / 47 DENY。本矩阵的契约是「角色 × 61 功能码」，不含动作维度：

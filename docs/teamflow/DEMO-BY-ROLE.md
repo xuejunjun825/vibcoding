@@ -456,3 +456,24 @@ make custom-field-verify                        # S1–S8 共 46 条：定义校
 bash scripts/custom-field-verify.sh --dry-run   # 免栈只打印 46 条清单
 bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
 ```
+
+## 4.16 项目复盘（r51 新增）
+
+**角色与入口**：左侧「协作 → **项目复盘**」（`/retrospectives`，页面码 `retrospectives`、功能码 `retro:view`）。PMO / 产品经理 / 业务方负责人可建单与编辑；研发、测试可看并可提交**本人负责**的改进措施；厂商只能看与自己相关的复盘。
+
+**演示数据**（`make platform-demo-reset` 之后）：
+- `RTO-DEMO-1`：阶段性复盘（`PHASE` / `BIG_RELEASE`），关联 `DEMO-REL-1` 与 3 条需求，状态「进行中」，4 条改进措施（含 **1 条已逾期**，用于演示提醒与升级）。
+- `RTO-DEMO-2`：故障复盘（`INCIDENT` / `P1_DEFECT`），关联 P1 缺陷与 2 条需求，状态「评审中」，1 个故障报告附件、3 条措施。
+- 自定义字段 `retro_impact_level`（影响等级，单选 3 选项）挂在复盘上。
+
+**四步脚本**（约 4 分钟）：
+1. **建单**：新建 → 选「阶段性/故障事件」；阶段性必须选版本，故障必须选触发原因（回滚 / P0 / P1）并填影响范围 → 201，编号 `RTO-<n>`；条件不满足 → 400 `RETRO_TRIGGER_NOT_MET`（detail 说明缺什么）。
+2. **写正文五段**：目标 / 实际 / 亮点 / 问题与根因 / 风险登记 → 保存后往返一致；「扩展信息」（自定义字段）单独保存，必填缺失 → 400 `FIELD_REQUIRED`。
+3. **改进措施闭环**：新增（内容/责任人/截止/验证方式必填）→ 推进 `OPEN → DOING → DONE`；`DONE` 之后由有 `retro.action.verify` 的人「验证」→ `VERIFIED`。到期前 3 天与逾期当天各提醒一次，逾期同时通知 PMO；`POST /retrospectives/reminder-scan` 可手动触发一次扫描（admin/PMO，返回 `{scanned,reminded,escalated}`）。
+4. **评审与关闭**：`start → submit_review → close`；关闭前若有未完成措施 → 409 `RETRO_ACTIONS_OPEN`（detail 带未完成 seq）；故障类复盘提交评审前必须上传事故报告附件，否则 409 `RETRO_INCIDENT_REPORT_REQUIRED`。关闭后正文与措施只读。
+
+**双向反查**：需求详情与版本详情各多一个「复盘」tab；`GET /requirements/{id}/retrospectives`、`GET /releases/{id}/retrospectives`（单数 `/release/{id}/…` 作兼容别名）。
+
+**隔离与权限现场可验证**：厂商账号读与自己无关的复盘 → 404，列表只含本人相关（**演示数据里两张演示复盘都不挂厂商承接的需求，所以 `vendor1` 看到 0 条是正确结果**；想看「厂商能看到 1 条」，把某条复盘关联到 `DEMO-R-09`/`DEMO-R-10`/`DEMO-R-11`（VEN-A 承接）即可）；跨租户 → 404；无 `retro.action.verify` 的人点「验证」→ 403。
+
+**一条命令**：`make retro-verify`（48 条：建单触发 9 / 五段与字段 6 / 状态机 7 / 措施与提醒 10 / 附件 4 / 双反查 3 / 隔离权限 4 / 负向自检与 teardown 5）。

@@ -32,6 +32,24 @@ const collabRoutes: RouteRecordRaw[] = [
     meta: { title: '价值流', navKey: 'value-stream', functionCode: 'FLOW_VIEW' },
   },
   {
+    // R51 项目复盘：列表与详情同属一个页面码（详情不是侧栏项，深链刷新仍要过准入）
+    path: '/retrospectives',
+    name: 'retrospective-list',
+    component: () => import('@/views/retro/RetroListView.vue'),
+    meta: { title: '项目复盘', navKey: 'retrospective-list', functionCode: 'retro:view' },
+  },
+  {
+    path: '/retrospectives/:id',
+    name: 'retrospective-detail',
+    component: () => import('@/views/retro/RetroDetailView.vue'),
+    meta: {
+      title: '复盘详情',
+      navKey: 'retrospective-list',
+      parentPath: '/retrospectives',
+      functionCode: 'retro:view',
+    },
+  },
+  {
     path: '/value-stream/stages',
     name: 'value-stream-stages',
     component: () => import('@/views/collab/StageConfigView.vue'),

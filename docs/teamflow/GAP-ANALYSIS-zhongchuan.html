@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GAP-ANALYSIS-zhongchuan</title>
+<title>中船物资「项目管理软件需求」对标分析</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -163,13 +163,15 @@ RBAC、审批引擎、度量报表。对照这份业务文档，<strong>主干�
 </tr>
 </tbody>
 </table>
-<p><strong>本轮之后的进度（2026-12-01）</strong>：A 已由 R50
+<p><strong>本轮之后的进度（2026-12-02）</strong>：C 已由 R51
+交付（<code>retrospective</code> 三表、PHASE/INCIDENT
+两类、五段正文、措施闭环与到期提醒升级、需求/版本双向反查、<code>make retro-verify</code>
+48 条）；A 已由 R50
 交付（<code>custom_field_def</code>/<code>custom_field_value</code>、6
 bizType × 7
 valueType、项目级覆盖、列表/详情/导出/筛选四处同源、<code>make custom-field-verify</code>
 46 条）；B 已由 R49 交付（项目组→项目→产品/模块 +
-<code>X-Project-Id</code> 项目级隔离）。剩余 C（复盘）与
-D（发布单据化）。</p>
+<code>X-Project-Id</code> 项目级隔离）。剩余 D（发布单据化）。</p>
 <p>另外三块中等缺口：<strong>迭代</strong>（需求↔︎迭代直接关联、燃尽图、资源日历与冲突）、<strong>需求池查询</strong>（任意字段组合、按项目组看模块）、<strong>测试遗留缺陷登记措施</strong>。</p>
 <h2 id="2-逐条对照">2. 逐条对照</h2>
 <h3 id="21-工作台--看板总览8-条">2.1 工作台 / 看板总览（8 条）</h3>
@@ -635,27 +637,29 @@ D（发布单据化）。</p>
 <td>1</td>
 <td>满足条件可发起复盘（P0/P1
 故障或回滚、大版本上线），区分阶段/故障</td>
-<td>✗ 全仓无复盘</td>
-<td><strong>缺失（C）</strong></td>
+<td>✅ R51 <code>PHASE</code>/<code>INCIDENT</code> + 触发条件校验</td>
+<td><strong>已交付</strong></td>
 </tr>
 <tr>
 <td>2</td>
 <td>复盘单创建，关联项目/需求/版本，类型区分</td>
-<td>✗</td>
-<td><strong>缺失</strong></td>
+<td>✅ R51</td>
+<td><strong>已交付</strong></td>
 </tr>
 <tr>
 <td>3</td>
 <td>复盘字段可自定义扩展（目标 vs
 实际、亮点、问题根因、改进措施、风险登记、故障报告附件）</td>
-<td>✗（连 A 也没有）</td>
-<td><strong>缺失</strong></td>
+<td>✅ R51（五段正文 + <code>RETROSPECTIVE</code> 自定义字段 +
+故障报告附件）</td>
+<td><strong>已交付</strong></td>
 </tr>
 <tr>
 <td>4</td>
 <td>改进措施闭环（责任人/截止/验证方式/状态，到期提醒与升级）</td>
-<td>有通知与自动化规则引擎（r39）可复用，但复盘本体不存在</td>
-<td><strong>缺失</strong></td>
+<td>✅ R51（<code>retro_action</code> + D-3 提醒 + 逾期升级 PMO + 手动
+scan）</td>
+<td><strong>已交付</strong></td>
 </tr>
 <tr>
 <td>5</td>

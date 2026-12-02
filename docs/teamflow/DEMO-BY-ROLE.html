@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DEMO-BY-ROLE</title>
+<title>平台功能总览与角色演示手册</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -67,6 +67,8 @@ id="toc-414-项目组--项目--产品--模块-与项目级隔离r49-新增">4.14
 <li><a href="#415-自定义字段体系r50-新增"
 id="toc-415-自定义字段体系r50-新增">4.15 自定义字段体系（r50
 新增）</a></li>
+<li><a href="#416-项目复盘r51-新增" id="toc-416-项目复盘r51-新增">4.16
+项目复盘（r51 新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1434,4 +1436,56 @@ code → 400 <code>FIELD_NOT_FOUND</code>；跨租户 404；范围外需求的�
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> custom-field-verify                        <span class="co"># S1–S8 共 46 条：定义校验/生效集/写读/列表与导出同源/筛选真值/必填拦截/隔离/自检</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/custom-field-verify.sh <span class="at">--dry-run</span>   <span class="co"># 免栈只打印 46 条清单</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/custom-field-verify.sh <span class="at">--static-only</span>   <span class="co"># 17 条静态自检</span></span></code></pre></div>
+<h2 id="416-项目复盘r51-新增">4.16 项目复盘（r51 新增）</h2>
+<p><strong>角色与入口</strong>：左侧「协作 →
+<strong>项目复盘</strong>」（<code>/retrospectives</code>，页面码
+<code>retrospectives</code>、功能码 <code>retro:view</code>）。PMO /
+产品经理 /
+业务方负责人可建单与编辑；研发、测试可看并可提交<strong>本人负责</strong>的改进措施；厂商只能看与自己相关的复盘。</p>
+<p><strong>演示数据</strong>（<code>make platform-demo-reset</code>
+之后）：</p>
+<ul>
+<li><code>RTO-DEMO-1</code>：阶段性复盘（<code>PHASE</code> /
+<code>BIG_RELEASE</code>），关联 <code>DEMO-REL-1</code> 与 3
+条需求，状态「进行中」，4 条改进措施（含 <strong>1
+条已逾期</strong>，用于演示提醒与升级）。</li>
+<li><code>RTO-DEMO-2</code>：故障复盘（<code>INCIDENT</code> /
+<code>P1_DEFECT</code>），关联 P1 缺陷与 2 条需求，状态「评审中」，1
+个故障报告附件、3 条措施。</li>
+<li>自定义字段 <code>retro_impact_level</code>（影响等级，单选 3
+选项）挂在复盘上。</li>
+</ul>
+<p><strong>四步脚本</strong>（约 4 分钟）：</p>
+<ol type="1">
+<li><strong>建单</strong>：新建 →
+选「阶段性/故障事件」；阶段性必须选版本，故障必须选触发原因（回滚 / P0 /
+P1）并填影响范围 → 201，编号 <code>RTO-&lt;n&gt;</code>；条件不满足 →
+400 <code>RETRO_TRIGGER_NOT_MET</code>（detail 说明缺什么）。</li>
+<li><strong>写正文五段</strong>：目标 / 实际 / 亮点 / 问题与根因 /
+风险登记 → 保存后往返一致；「扩展信息」（自定义字段）单独保存，必填缺失
+→ 400 <code>FIELD_REQUIRED</code>。</li>
+<li><strong>改进措施闭环</strong>：新增（内容/责任人/截止/验证方式必填）→
+推进 <code>OPEN → DOING → DONE</code>；<code>DONE</code> 之后由有
+<code>retro.action.verify</code> 的人「验证」→
+<code>VERIFIED</code>。到期前 3 天与逾期当天各提醒一次，逾期同时通知
+PMO；<code>POST /retrospectives/reminder-scan</code>
+可手动触发一次扫描（admin/PMO，返回
+<code>{scanned,reminded,escalated}</code>）。</li>
+<li><strong>评审与关闭</strong>：<code>start → submit_review → close</code>；关闭前若有未完成措施
+→ 409 <code>RETRO_ACTIONS_OPEN</code>（detail 带未完成
+seq）；故障类复盘提交评审前必须上传事故报告附件，否则 409
+<code>RETRO_INCIDENT_REPORT_REQUIRED</code>。关闭后正文与措施只读。</li>
+</ol>
+<p><strong>双向反查</strong>：需求详情与版本详情各多一个「复盘」tab；<code>GET /requirements/{id}/retrospectives</code>、<code>GET /releases/{id}/retrospectives</code>（单数
+<code>/release/{id}/…</code> 作兼容别名）。</p>
+<p><strong>隔离与权限现场可验证</strong>：厂商账号读与自己无关的复盘 →
+404，列表只含本人相关（<strong>演示数据里两张演示复盘都不挂厂商承接的需求，所以
+<code>vendor1</code> 看到 0 条是正确结果</strong>；想看「厂商能看到 1
+条」，把某条复盘关联到
+<code>DEMO-R-09</code>/<code>DEMO-R-10</code>/<code>DEMO-R-11</code>（VEN-A
+承接）即可）；跨租户 → 404；无 <code>retro.action.verify</code>
+的人点「验证」→ 403。</p>
+<p><strong>一条命令</strong>：<code>make retro-verify</code>（48
+条：建单触发 9 / 五段与字段 6 / 状态机 7 / 措施与提醒 10 / 附件 4 /
+双反查 3 / 隔离权限 4 / 负向自检与 teardown 5）。</p>
 </div></body></html>

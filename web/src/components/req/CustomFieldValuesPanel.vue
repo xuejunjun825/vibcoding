@@ -26,8 +26,10 @@ const props = withDefaults(
     bizType: BizType
     bizId: number | string
     projectId?: number | null
+    /** 只读态（如复盘关闭后）：隐藏保存按钮、控件禁用，值仍然展示 */
+    readonly?: boolean
   }>(),
-  { projectId: null },
+  { projectId: null, readonly: false },
 )
 
 type Draft = string | number | string[] | null
@@ -211,9 +213,17 @@ onMounted(() => {
         <h3 class="cf-panel__title">扩展信息</h3>
         <p class="cf-panel__hint">
           本租户为本业务对象配置的自定义属性；带 <em class="cf-req">*</em> 的必填。保存时整体提交，清空的字段会被移除。
+          <template v-if="props.readonly">当前对象已关闭或你没有编辑权限，本区只读。</template>
         </p>
       </div>
-      <el-button type="primary" size="small" :loading="saving" :disabled="loading" @click="save">
+      <el-button
+        v-if="!props.readonly"
+        type="primary"
+        size="small"
+        :loading="saving"
+        :disabled="loading"
+        @click="save"
+      >
         保存扩展信息
       </el-button>
     </div>
@@ -239,6 +249,7 @@ onMounted(() => {
           v-if="field.valueType === 'TEXT'"
           :id="`cf-${field.code}`"
           :model-value="asText(field.code)"
+          :disabled="props.readonly"
           maxlength="200"
           @update:model-value="setDraft(field.code, $event)"
         />
@@ -249,6 +260,7 @@ onMounted(() => {
           :model-value="asText(field.code)"
           type="textarea"
           :rows="3"
+          :disabled="props.readonly"
           maxlength="2000"
           @update:model-value="setDraft(field.code, $event)"
         />
@@ -257,6 +269,7 @@ onMounted(() => {
           v-else-if="field.valueType === 'NUMBER'"
           :id="`cf-${field.code}`"
           :model-value="asNumber(field.code)"
+          :disabled="props.readonly"
           controls-position="right"
           style="width: 100%"
           @update:model-value="setDraft(field.code, $event as number | null)"
@@ -267,6 +280,7 @@ onMounted(() => {
           :id="`cf-${field.code}`"
           :model-value="asText(field.code)"
           type="date"
+          :disabled="props.readonly"
           value-format="YYYY-MM-DD"
           placeholder="选择日期"
           style="width: 100%"
@@ -277,6 +291,7 @@ onMounted(() => {
           v-else-if="field.valueType === 'SELECT'"
           :id="`cf-${field.code}`"
           :model-value="asText(field.code)"
+          :disabled="props.readonly"
           clearable
           placeholder="请选择"
           style="width: 100%"
@@ -289,6 +304,7 @@ onMounted(() => {
           v-else-if="field.valueType === 'MULTI_SELECT'"
           :id="`cf-${field.code}`"
           :model-value="asList(field.code)"
+          :disabled="props.readonly"
           multiple
           clearable
           collapse-tags
@@ -303,6 +319,7 @@ onMounted(() => {
           v-else-if="field.valueType === 'USER'"
           :id="`cf-${field.code}`"
           :model-value="asText(field.code)"
+          :disabled="props.readonly"
           clearable
           filterable
           placeholder="选择人员"

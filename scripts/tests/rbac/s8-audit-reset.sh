@@ -37,7 +37,7 @@ ADMIN_ID=""     # 在 cleanup 之前先声明：set -u 下 trap 可能在赋值�
 ADMIN_ORIG=""
 ADMIN_MUTATED=0 # 只要本段把 admin 的占位格子改脏了就是 1；reset 成功或 cleanup 还原后归 0
 # r36 之前本段完全没有 cleanup：它自己会调两次 /internal/demo-reset，reset 把自定义角色删掉、
-# 把临时号**停用**而不是删除，于是每跑一轮就多一个 DISABLED 的 s8u<tag>（实测 85 条）。
+# 把临时号**停用**而不是删除，于是每跑一轮就多一个 DISABLED 的 s8u<tag>（实测 90 条）。
 # 补上 trap 之后整段跑完库面干净——这一点正是 gate-order 里 rbac 必须排在序列末尾的原因。
 cleanup() {
     admin_login >/dev/null 2>&1 \
@@ -47,7 +47,7 @@ cleanup() {
     # 只在本段确实改脏过（ADMIN_MUTATED=1）时补回起跑快照——否则会反过来把「起跑前就脏」的状态
     # 锁死在库里，把一次意外变成永久漂移。没差异时不写库（服务端 no-diff 不记审计）。
     if (( ADMIN_MUTATED )) && [[ -n "${ADMIN_ID}" && -n "${ADMIN_ORIG}" ]] \
-        && [[ "$(printf '%s' "${ADMIN_ORIG}" | jq 'if type=="array" then length else 0 end' 2>/dev/null)" == "188" ]]; then
+        && [[ "$(printf '%s' "${ADMIN_ORIG}" | jq 'if type=="array" then length else 0 end' 2>/dev/null)" == "195" ]]; then
         CUR="$(grants_of "${ADMIN_ID}")"
         if [[ "${CUR}" != "${ADMIN_ORIG}" ]]; then
             RESTORE_CODE="$(put_grants "${ADMIN_ID}" "${ADMIN_ORIG}")"
@@ -111,7 +111,7 @@ if [[ "${G1:-0}" -eq $(( ${G0:-0} + 1 )) && "${HIGH_RISK:-0}" -ge 1 ]]; then
     pass "一次授权保存 = 一条 ROLE_PERMISSION_UPDATE，且 detail_json 带 highRiskGranted"
 else
     fail "授权审计不符合「一次保存一条 + highRiskGranted」：${G0:-0}→${G1:-0}，带字段 ${HIGH_RISK:-0}" \
-        "全量覆盖写 2068 行不能写 2068 条审计；高危新增必须留痕"
+        "全量覆盖写 2145 行不能写 2145 条审计；高危新增必须留痕"
 fi
 
 # ---------------------------------------------------------------- 3. 无变更不写审计
@@ -187,11 +187,11 @@ snapshot() { # 计数快照：两次 reset 必须逐项相等（按演示租户�
 S1="$(snapshot)"
 internal_call POST "$REQ_URL" /internal/demo-reset >/dev/null
 S2="$(snapshot)"
-if [[ "${S1}" == "${S2}" && "${S2}" =~ ^[0-9]+/40/86/11/0$ ]]; then
+if [[ "${S1}" == "${S2}" && "${S2}" =~ ^[0-9]+/41/90/11/0$ ]]; then
     pass "两次 reset 计数逐项相等（role_permission/sys_menu/sys_action/builtin/自定义 = ${S2}）"
 else
     fail "reset 不幂等：${S1:-<空>} vs ${S2:-<空>}" \
-        "AC-4：自定义角色必须清 0、内置 11 行保留、2068 行回到预设"
+        "AC-4：自定义角色必须清 0、内置 11 行保留、2145 行回到预设"
 fi
 
 # ---------------------------------------------------------------- 汇总

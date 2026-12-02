@@ -337,6 +337,18 @@ public class DemoResetService {
         // r41：评审夹具纳入计数（漏删就会留下指向已删需求的孤儿单）。
         counts.put("pdrReviews", db.count(
                 "SELECT COUNT(*) FROM pdr_review WHERE tenant_id = ?", tenantId));
+        counts.put("retrospectives", db.count(
+                "SELECT COUNT(*) FROM retrospective WHERE tenant_id = ?", tenantId));
+        counts.put("retroActions", db.count(
+                "SELECT COUNT(*) FROM retro_action WHERE tenant_id = ?", tenantId));
+        counts.put("retroRequirements", db.count(
+                "SELECT COUNT(*) FROM retro_requirement WHERE tenant_id = ?", tenantId));
+        counts.put("retroAttachments", db.count(
+                "SELECT COUNT(*) FROM attachment WHERE tenant_id = ? AND biz_type = 'RETROSPECTIVE'",
+                tenantId));
+        counts.put("retroCustomFields", db.count(
+                "SELECT COUNT(*) FROM custom_field_def WHERE tenant_id = ? AND biz_type = 'RETROSPECTIVE'",
+                tenantId));
         counts.put("pdrOpinions", db.count(
                 "SELECT COUNT(*) FROM pdr_review_opinion WHERE tenant_id = ?", tenantId));
         counts.put("projectMembers", db.count(
@@ -880,6 +892,107 @@ public class DemoResetService {
         log.info("demo-reset: 插入 PDR 评审 {} 张 / 意见 {} 条 / 附件 {} 个",
                 DemoFixture.PDR_REVIEW_COUNT, DemoFixture.PDR_OPINION_COUNT,
                 DemoFixture.PDR_ATTACHMENT_COUNT);
+
+        // 11) 项目复盘演示夹具（r51 / 契约 §7）：PHASE + INCIDENT 各一张，措施 4 + 3 条，
+        //     一张故障报告附件，一个 RETROSPECTIVE 自定义字段。code 固定成 RTO-DEMO-*，
+        //     让生产编号 RTO-<n> 的自增不被演示数据污染。
+        long phaseRetroId = db.insert("INSERT INTO retrospective (tenant_id, code, type, title,"
+                        + " project_id, release_id, trigger_reason, status, owner_user_id, objective,"
+                        + " actual, highlights, problems, risks, incident_scope, domain_id, vendor_id,"
+                        + " created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "RTO-DEMO-1", "PHASE", "演示：2026-11 大版本复盘",
+                projectId, releaseId, "BIG_RELEASE", "IN_PROGRESS", pm,
+                "大版本上线后一周内收口过程问题，沉淀可复用的改进措施",
+                "版本按期发布，审批链路改造按期交付，遗留 3 条技术债",
+                "需求评审前移后，返工率从 18% 降到 9%",
+                "移动端审批接口在联调期才暴露聚合缺口",
+                "第三方推送通道尚未选定，可能影响下个版本排期",
+                null, refs.get("domain:ORD"), null, pm, pm);
+        for (String requirementCode : List.of("DEMO-R-01", "DEMO-R-02", "DEMO-R-03")) {
+            Long requirementId = requirementIds.get(requirementCode);
+            if (requirementId != null) {
+                db.update("INSERT INTO retro_requirement (tenant_id, retro_id, requirement_id)"
+                        + " VALUES (?,?,?)", tenantId, phaseRetroId, requirementId);
+            }
+        }
+        insertRetroAction(tenantId, phaseRetroId, 1, "补齐审批状态机的超时分支与回滚路径",
+                refs.get("user:dev1"), today.plusDays(5), "单测覆盖 + 状态机评审", "OPEN", null, pm);
+        insertRetroAction(tenantId, phaseRetroId, 2, "补充移动端审批聚合接口的设计文档",
+                refs.get("user:dev2"), today.minusDays(2), "设计评审通过", "OPEN", null, pm);
+        insertRetroAction(tenantId, phaseRetroId, 3, "历史订单审批留痕兼容旧表结构",
+                refs.get("user:po1"), today.minusDays(1), "回归用例全绿", "DONE",
+                Timestamp.valueOf(LocalDateTime.now().minusDays(1)), pm);
+        insertRetroAction(tenantId, phaseRetroId, 4, "评估第三方推送通道并给出选型结论",
+                refs.get("user:pm"), today.plusDays(10), "选型评审纪要", "OPEN", null, pm);
+
+        long incidentRetroId = db.insert("INSERT INTO retrospective (tenant_id, code, type, title,"
+                        + " project_id, release_id, trigger_reason, status, owner_user_id, objective,"
+                        + " actual, highlights, problems, risks, incident_scope, domain_id, vendor_id,"
+                        + " created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "RTO-DEMO-2", "INCIDENT", "演示：审批通过后状态未流转 P1 故障复盘",
+                projectId, null, "P1_DEFECT", "REVIEWING", pm,
+                "定位审批状态未流转的根因，形成可验证的修复与回归措施",
+                "故障持续 42 分钟，影响 3 个租户的审批单 118 张，已全部人工补推",
+                "监控在 8 分钟内告警，止损时间早于上一轮同类故障",
+                "状态机回调缺少幂等保护，重试时被静默丢弃",
+                "同类回调还有两处，未做统一收口",
+                "影响审批单 118 张，涉及订单金额约 240 万元", refs.get("domain:ORD"), null, pm, pm);
+        for (String requirementCode : List.of("DEMO-R-03", "DEMO-R-04")) {
+            Long requirementId = requirementIds.get(requirementCode);
+            if (requirementId != null) {
+                db.update("INSERT INTO retro_requirement (tenant_id, retro_id, requirement_id)"
+                        + " VALUES (?,?,?)", tenantId, incidentRetroId, requirementId);
+            }
+        }
+        insertRetroAction(tenantId, incidentRetroId, 1, "状态机回调增加幂等键与重试补偿",
+                refs.get("user:dev1"), today.plusDays(3), "故障注入演练通过", "DOING", null, pm);
+        insertRetroAction(tenantId, incidentRetroId, 2, "补充状态流转的回归用例并纳入门禁",
+                refs.get("user:qa1"), today.plusDays(7), "门禁用例集全绿", "OPEN", null, pm);
+        insertRetroAction(tenantId, incidentRetroId, 3, "统一收口其余两处状态回调",
+                refs.get("user:dev2"), today.minusDays(3), "代码评审 + 单测覆盖", "DONE",
+                Timestamp.valueOf(LocalDateTime.now().minusDays(2)), pm);
+
+        // 1 条故障报告附件：真的落盘（列表有行，下载不能 404）。
+        String reportName = "故障报告-审批状态未流转.md";
+        String reportBody = "# 故障报告：审批通过后状态未流转\n\n- 影响：118 张审批单\n- 根因：回调缺少幂等保护\n";
+        String reportStored = java.util.UUID.randomUUID() + "-" + reportName;
+        writeDemoAttachment(reportStored, reportBody);
+        db.insert("INSERT INTO attachment (tenant_id, biz_type, biz_id, file_name, path, size,"
+                        + " content_type, sha256, uploader_id, domain_id, vendor_id,"
+                        + " created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "RETROSPECTIVE", incidentRetroId, reportName, reportStored,
+                (long) reportBody.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
+                "text/markdown", sha256(reportBody), pm, refs.get("domain:ORD"), null, pm, pm);
+
+        // 1 个 RETROSPECTIVE 自定义字段（契约 §7）：影响等级，三档下拉。
+        long impactLevel = db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "RETROSPECTIVE", "retro_impact_level", "影响等级", "SELECT", 0, null,
+                "[{\"value\":\"HIGH\",\"label\":\"高\"},"
+                        + "{\"value\":\"MEDIUM\",\"label\":\"中\"},"
+                        + "{\"value\":\"LOW\",\"label\":\"低\"}]",
+                null, 1, 10, 0L, 0L);
+        db.update("INSERT INTO custom_field_value (tenant_id, field_id, biz_type, biz_id,"
+                        + " value_text, updated_at) VALUES (?,?,?,?,?, NOW(3))",
+                tenantId, impactLevel, "RETROSPECTIVE", phaseRetroId, "MEDIUM");
+        db.update("INSERT INTO custom_field_value (tenant_id, field_id, biz_type, biz_id,"
+                        + " value_text, updated_at) VALUES (?,?,?,?,?, NOW(3))",
+                tenantId, impactLevel, "RETROSPECTIVE", incidentRetroId, "HIGH");
+        log.info("demo-reset: 插入复盘单 {} 张 / 措施 {} 条",
+                DemoFixture.RETRO_COUNT, DemoFixture.RETRO_ACTION_COUNT);
+    }
+
+    /** 复盘措施的单行插入；seq 在同一张复盘单内从 1 递增（uk_retro_action_seq）。 */
+    private void insertRetroAction(long tenantId, long retroId, int seq, String content,
+                                   Long ownerId, LocalDate dueDate, String verifyMethod,
+                                   String status, Timestamp completedAt, long actor) {
+        db.update("INSERT INTO retro_action (tenant_id, retro_id, seq, content, owner_user_id,"
+                        + " due_date, verify_method, status, completed_at, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, retroId, seq, content, ownerId, Date.valueOf(dueDate), verifyMethod,
+                status, completedAt, actor, actor);
     }
 
     /** 演示附件落盘（与 AttachmentService 同一个根目录：{@code platform.attachment.dir}）。 */
@@ -941,6 +1054,14 @@ public class DemoResetService {
         expect(violations, "PDR 评审单数", counts.get("pdrReviews"), DemoFixture.PDR_REVIEW_COUNT);
         expect(violations, "PDR 评审意见数", counts.get("pdrOpinions"),
                 DemoFixture.PDR_OPINION_COUNT);
+        expect(violations, "复盘单数", counts.get("retrospectives"), DemoFixture.RETRO_COUNT);
+        expect(violations, "复盘措施数", counts.get("retroActions"), DemoFixture.RETRO_ACTION_COUNT);
+        expect(violations, "复盘关联需求数", counts.get("retroRequirements"),
+                DemoFixture.RETRO_REQUIREMENT_COUNT);
+        expect(violations, "复盘附件数", counts.get("retroAttachments"),
+                DemoFixture.RETRO_ATTACHMENT_COUNT);
+        expect(violations, "复盘自定义字段数", counts.get("retroCustomFields"),
+                DemoFixture.RETRO_CUSTOM_FIELD_COUNT);
         expect(violations, "项目组成员数", counts.get("projectMembers"),
                 DemoFixture.PROJECT_MEMBER_COUNT);
         // r49：2 组 / 3 产品 / 8 模块 / 3 项目 / 4 条项目×产品（契约 §8 S8-1 的夹具前置）。

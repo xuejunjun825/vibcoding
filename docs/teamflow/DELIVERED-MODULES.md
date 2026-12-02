@@ -269,3 +269,17 @@
 | 单测 | `mvn -pl req-service -am test` → **598**（新增 `CustomFieldRulesTest` 313 行 / `CustomFieldFiltersTest` 231 / `CustomFieldServiceTest` 484） |
 | 演示数据 | REQUIREMENT 3 字段（cost_center / impact_systems / go_live_window）+ DEFECT `root_cause_type` + RELEASE `release_train`，共 4–5 条定义、15+ 条值；**演示字段一律非必填**（必填会拦所有脚本创建的演示/夹具需求，必填语义由门禁自建定义证明） |
 | 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-cf` + `qa-cf` + `fe-cf` + Lead 集成），全部门禁与验收保留 |
+
+## 21. 项目复盘（r51）
+
+| 维度 | 事实 |
+|---|---|
+| 数据 | `V27__retrospective.sql`：`retrospective`（`code` `RTO-<n>`/`RTO-DEMO-*`、`type` `PHASE|INCIDENT`、`trigger_reason`、`status` `DRAFT|IN_PROGRESS|REVIEWING|CLOSED|CANCELLED`、五段正文 `objective/actual/highlights/problems/risks`、`incident_scope`，另加 `domain_id`/`vendor_id` 供行级隔离）、`retro_requirement`（多对多，含 `tenant_id` 供 reset 幂等）、`retro_action`（内容/责任人/截止/验证方式/状态 `OPEN|DOING|DONE|VERIFIED|CANCELLED`、`reminder_sent_at`/`escalated_at` 幂等留痕）；Flyway 最高 **27** |
+| 规则 | R1 触发条件（PHASE 必带版本；INCIDENT 必带回滚/P0/P1 原因且关联缺陷须 P0/P1）→ 400 `RETRO_TRIGGER_NOT_MET`；R2 关联同租户可见、需求去重上限 50；R3 状态机 `DRAFT→start→IN_PROGRESS→submit_review→REVIEWING→close→CLOSED`（`CANCELLED` 仅前两态）；R4 关闭前措施必须收口（409 `RETRO_ACTIONS_OPEN`，detail.openSeqs）、`DONE→VERIFIED` 需 `retro.action.verify` 且不许跳级；R5 到期 D-3 提醒 + 逾期升级 PMO（`reminder_sent_at`/`escalated_at` 幂等，另有手动入口 `POST /retrospectives/reminder-scan`）；R6 故障类（回滚/P0/P1）提交评审前须 ≥1 附件（409 `RETRO_INCIDENT_REPORT_REQUIRED`）；R7 建单按 `RETROSPECTIVE` 生效集校验自定义字段必填；R8 建单/流转/措施增删改全审计 |
+| 接口 | `GET/POST /retrospectives`、`GET/PUT /retrospectives/{id}`、`POST/PUT/DELETE …/actions`、`POST …/transitions`、`POST /retrospectives/reminder-scan`、`GET /releases/{id}/retrospectives`（+单数别名）、`GET /requirements/{id}/retrospectives`；列表行内嵌 `actionStats{total,open,done,verified,cancelled,overdue}`，详情带 `allowedTransitions` |
+| 复用 | 自定义字段（`RETROSPECTIVE` bizType，白名单扩展）与附件（`BIZ_RETROSPECTIVE`，含越权 404）；通知走既有 `NotificationWriter`（best-effort） |
+| 前端 | `web/src/views/retro/{RetroListView,RetroDetailView,retroFlow.ts}`、`web/src/views/req/tabs/RetrospectivesTab.vue`（需求/版本反查 tab）、`web/src/components/retro/RetroPill.vue`、`web/src/api/retrospectives.ts`；导航「协作 → 项目复盘」 |
+| 权限 | 页 **41**（`retrospectives` + `retro:view`）、功能码 **64**、动作 **90**（`retro.action.create/manage/verify/submit`）、每角色 **195**、授权 **2145**（t1；分布 FUNCTION 704 / MENU 451 / ACTION 990）；`retro.action.submit` 绑 `retro:view` 故 11 角色全 ALLOW，「只能改本人措施」由服务层按 `ownerUserId` 再判；`PUT …/actions/{id}` 的路由是页级，授权在服务层 |
+| 门禁 | `make retro-verify` → `scripts/retro-verify.sh` **48 条**（S1 建单触发 9 / S2 五段与字段 6 / S3 状态机 7 / S4 措施与提醒 10 / S5 附件 4 / S6 双反查 3 / S7 隔离权限 4 / S8 负向自检 + teardown 5）；3 条负向自检（tenantId 不放大范围、缺陷 P1→P2 后建单变红、required 开关翻转）、`--dry-run`/`--static-only` 17 条、teardown 双口径残留 0 |
+| 单测 | `mvn -pl req-service -am test` → **632**（新增 `RetroRulesTest` 13 / `RetroErrorsTest` 7 / `RetrospectiveServiceTest` 14） |
+| 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-retro` + `qa-retro` + `fe-retro` + Lead 集成） |

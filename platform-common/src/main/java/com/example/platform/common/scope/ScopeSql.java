@@ -62,7 +62,20 @@ public final class ScopeSql {
                     + "                       AND __rq.tenant_id = __rr.tenant_id "
                     + "WHERE __rr.tenant_id = {a}tenant_id AND __rr.release_id = {a}id "
                     + "  AND (__rq.owner_vendor_id = :" + VENDOR_PARAM
-                    + " OR __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))");
+                    + " OR __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))",
+            // r51: a retrospective's own vendor_id is only a *hint* derived from the release /
+            // project / first requirement. What a vendor may see is decided per row by the rule
+            // "I am the owner, or one of the linked requirements is assigned to my vendor"
+            // (Lead m00754 S7-2/S7-3). The owner branch uses USER_PARAM so the same predicate also
+            // serves ScopedJdbc (attachment anchor), and it is applied on top of - never instead
+            // of - the tenant/domain predicates.
+            "retrospective",
+            "(({a}owner_user_id = :" + USER_PARAM + ") OR EXISTS ("
+                    + "SELECT 1 FROM retro_requirement __rr "
+                    + "JOIN `requirement` __rq ON __rq.id = __rr.requirement_id "
+                    + "                       AND __rq.tenant_id = __rr.tenant_id "
+                    + "WHERE __rr.tenant_id = {a}tenant_id AND __rr.retro_id = {a}id "
+                    + "  AND __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))");
 
     private ScopeSql() {
     }
@@ -95,6 +108,12 @@ public final class ScopeSql {
         map.put("plan_change_log", TableSpec.NONE);
         map.put("test_report", new TableSpec("domain_id", "vendor_id", null, null, "created_by"));
         map.put("test_report_version", TableSpec.NONE);
+        // ---- r51 项目复盘 ----
+        // 复盘单在迁移里冗余了 domain_id / vendor_id（契约表没有这两列），正是为了让附件锚点
+        // 与列表可见性都能走同一套谓词：附件服务要用 /*scope:r*/ 取锚点，未注册的表会抛异常。
+        // Vendor 维度走 DERIVED_VENDOR（owner 或关联需求的 assignee_vendor_id），不是本行
+        // vendor_id —— 后者只是从版本/项目/首个需求派生的提示值，PHASE 复盘通常为空。
+        map.put("retrospective", new TableSpec("domain_id", null, null, null, "owner_user_id"));
 
         // ---- M8 CTeam collaboration: wiki + stage configuration ----
         // audit_log is read by the flow metrics (it is the source of truth for dwell time) and by
@@ -239,6 +258,11 @@ public final class ScopeSql {
                 if (derived != null) {
                     clauses.add(derived.replace("{a}", prefix));
                     params.put(VENDOR_PARAM, scope.vendorId());
+                    // 派生谓词里可能带「我是负责人」这一支（retrospective），需要 SELF 之外的
+                    // 用户参数；漏绑会在运行期抛 No value supplied for __scopeUser。
+                    if (derived.contains(USER_PARAM)) {
+                        params.put(USER_PARAM, scope.userId());
+                    }
                 }
             }
         }

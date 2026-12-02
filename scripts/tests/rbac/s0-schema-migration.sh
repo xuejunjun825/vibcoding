@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# s0-schema-migration.sh — 迁移与计数：4 张表列齐、sys_role 行数、40/86/2068（TECHNICAL §3.1/§3.3）
+# s0-schema-migration.sh — 迁移与计数：4 张表列齐、sys_role 行数、40/86/2145（TECHNICAL §3.1/§3.3）
 #
 # 这一段是后面所有段的前提：迁移没落库或种子不齐，s1~s9 的失败都会指向错误的原因，
 # 所以先在最前面把「形状」和「数量」钉死。V12 只做 DDL、V13 只建 VENDOR_PM 角色行（授权行数据
@@ -102,45 +102,45 @@ ROLE_ROWS="$(one "SELECT COUNT(*) FROM sys_role WHERE tenant_id = ${TENANT_ID}")
 check_eq "t1 的 sys_role = 11 个内置角色（r24 起 VENDOR_PM）" 11 "${ROLE_ROWS}" \
     "V13 只保证 VENDOR_PM 角色行存在；行数少了说明迁移没跑（make platform-up）"
 
-check_eq "sys_menu = 40（MenuRegistry 页面数）" 40 \
+check_eq "sys_menu = 41（MenuRegistry 页面数）" 41 \
     "$(one "SELECT COUNT(*) FROM sys_menu")" \
     "RbacSeeder.seedRegistries 未跑或漏页"
 
-check_eq "sys_action = 86（ActionRegistry 动作数）" 86 \
+check_eq "sys_action = 90（ActionRegistry 动作数）" 90 \
     "$(one "SELECT COUNT(*) FROM sys_action")" \
     "RbacSeeder.seedRegistries 未跑或漏动作"
 
-check_eq "t1 的 sys_role_permission = 2068 行（682+440+946）" 2068 \
+check_eq "t1 的 sys_role_permission = 2145 行（704+451+990）" 2145 \
     "$(one "SELECT COUNT(*) FROM sys_role_permission WHERE tenant_id = ${TENANT_ID}")" \
     "RbacBootstrap/RbacSeeder.seedTenant 未补齐；先看 req-service 启动日志的 ERROR"
 
 MIX="$(one "SELECT COUNT(*) FROM (
         SELECT subject_type, COUNT(*) AS c FROM sys_role_permission
          WHERE tenant_id = ${TENANT_ID} GROUP BY subject_type) x
-       WHERE (subject_type = 'FUNCTION' AND c = 682)
-          OR (subject_type = 'MENU'     AND c = 440)
-          OR (subject_type = 'ACTION'   AND c = 946)")"
-check_eq "分布 682 FUNCTION / 440 MENU / 946 ACTION" 3 "${MIX}" \
-    "每层行数必须等于 11 角色 × 62/40/86"
+       WHERE (subject_type = 'FUNCTION' AND c = 704)
+          OR (subject_type = 'MENU'     AND c = 451)
+          OR (subject_type = 'ACTION'   AND c = 990)")"
+check_eq "分布 704 FUNCTION / 451 MENU / 990 ACTION" 3 "${MIX}" \
+    "每层行数必须等于 11 角色 × 64/41/90"
 
 THIN="$(one "SELECT COUNT(*) FROM (
         SELECT role_id, COUNT(*) AS c FROM sys_role_permission
-         WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x WHERE c <> 188")"
-check_eq "每个角色恰好 180 行（61+38+81 之外无缺口）" 0 "${THIN}" \
+         WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x WHERE c <> 195")"
+check_eq "每个角色恰好 195 行（64+41+90 之外无缺口）" 0 "${THIN}" \
     "授权行必须写满：缺行在判定里等价于 DENY，会让内置角色突然失权"
 
 # ---------------------------------------------------------------- 4. 迁移版本与全租户
 FLYWAY="$(one "SELECT MAX(CAST(version AS UNSIGNED)) FROM flyway_schema_history WHERE success = 1")"
 # r46：V21__report_definition_dataset_width.sql（报表数据集列宽）是当前最高版本；
 # 本条同时兜住「V17–V21 迁移没跑成功」——版本落后会让后续所有授权断言在错库上假绿。
-check_eq "Flyway 最新成功版本 = 26" 26 "${FLYWAY}" \
-    "V24__req_baseline.sql 未执行（先 make platform-up）"
+check_eq "Flyway 最新成功版本 = 27" 27 "${FLYWAY}" \
+    "V27__retrospective.sql 未执行（先 make platform-up）"
 
 BAD_TENANTS="$(one "SELECT COUNT(*) FROM (
         SELECT t.id FROM sys_tenant t
           LEFT JOIN sys_role_permission p ON p.tenant_id = t.id
-         GROUP BY t.id HAVING COUNT(*) <> 2068) x")"
-check_eq "所有租户都补齐 2068 行（RbacBootstrap 遍历全部租户）" 0 "${BAD_TENANTS}" \
+         GROUP BY t.id HAVING COUNT(*) <> 2145) x")"
+check_eq "所有租户都补齐 2145 行（RbacBootstrap 遍历全部租户）" 0 "${BAD_TENANTS}" \
     "新租户由 TenantProvisioner 同事务种子；存量租户由 RbacBootstrap.seedAllTenants 补齐"
 
 # ---------------------------------------------------------------- 汇总
@@ -155,4 +155,4 @@ if (( PASS != TOTAL )); then
     exit 1
 fi
 report_counts
-ok "s0-schema-migration: ${PASS}/${TOTAL} 项通过（V13 形状 + 40/86/2068）"
+ok "s0-schema-migration: ${PASS}/${TOTAL} 项通过（V13 形状 + 40/86/2145）"

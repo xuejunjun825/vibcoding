@@ -39,6 +39,7 @@ import FlowChainPanel from '@/components/release/FlowChainPanel.vue'
 import ConclusionBar from '@/components/quality/ConclusionBar.vue'
 import DigestChip from '@/components/quality/DigestChip.vue'
 import QualityGatePanel from '@/components/quality/QualityGatePanel.vue'
+import RetrospectivesTab from '@/views/req/tabs/RetrospectivesTab.vue'
 import { usePermission } from '@/composables/usePermission'
 import { formatDate, formatDays, formatDateTime, formatPercent } from '@/utils/format'
 import { childInfo, messageOf, requirementPath, typeLabel, usePlatformDict } from '@/views/req/platform'
@@ -104,7 +105,7 @@ const riskItems = computed<RequirementRow[]>(() => detail.value?.riskItems ?? []
 
 /* ---------------- 质量门 / 发布评审 / 版本质量（M6 T11） ---------------- */
 
-type ReleaseTab = 'overview' | 'gate' | 'review' | 'quality'
+type ReleaseTab = 'overview' | 'gate' | 'review' | 'quality' | 'retro'
 
 const activeTab = ref<ReleaseTab>('overview')
 const gateDetail = ref<GateDetail | null>(null)
@@ -666,6 +667,16 @@ function statusOfMilestone(status?: string): string {
         >
           版本质量
         </button>
+        <button
+          type="button"
+          role="tab"
+          class="release-tab"
+          :class="{ 'is-active': activeTab === 'retro' }"
+          :aria-selected="activeTab === 'retro'"
+          @click="switchTab('retro')"
+        >
+          复盘
+        </button>
       </nav>
 
       <div v-if="activeTab === 'overview'" class="release-tab-panel">
@@ -985,7 +996,7 @@ function statusOfMilestone(status?: string): string {
         </template>
       </div>
 
-      <div v-else class="release-tab-panel">
+      <div v-else-if="activeTab === 'quality'" class="release-tab-panel">
         <ErrorState v-if="qualityError" title="版本质量加载失败" :message="qualityError" compact @retry="loadQualityPanel" />
         <div v-else-if="qualityLoading && !quality" class="skeleton" style="height: 260px" />
         <template v-else-if="quality">
@@ -1113,6 +1124,10 @@ function statusOfMilestone(status?: string): string {
             </el-table>
           </section>
         </template>
+      </div>
+
+      <div v-else-if="activeTab === 'retro'" class="release-tab-panel">
+        <RetrospectivesTab mode="release" :target-id="releaseId" />
       </div>
     </template>
 

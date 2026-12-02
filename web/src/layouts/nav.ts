@@ -244,6 +244,15 @@ export const NAV_GROUPS: NavGroup[] = [
         functionCode: 'FLOW_VIEW',
         pageCode: 'collab.value-stream',
       },
+      {
+        // R51：功能码 retro:view 是冒号风格（与其他域不同），与后端 §6 保持一致
+        label: '项目复盘',
+        to: '/retrospectives',
+        icon: 'audit',
+        routeName: 'retrospective-list',
+        functionCode: 'retro:view',
+        pageCode: 'retrospectives',
+      },
     ],
   },
   {

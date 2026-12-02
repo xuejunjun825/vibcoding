@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DELIVERED-MODULES</title>
+<title>已交付功能模块清单</title>
 <style>
 :root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
 *{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -87,6 +87,8 @@ id="toc-20-项目组--项目--产品--模块-四级主数据与项目级隔离r4
 项目组 / 项目 / 产品 / 模块 四级主数据与项目级隔离（r49）</a></li>
 <li><a href="#21-自定义字段体系r50" id="toc-21-自定义字段体系r50">21.
 自定义字段体系（r50）</a></li>
+<li><a href="#21-项目复盘r51" id="toc-21-项目复盘r51">21.
+项目复盘（r51）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1247,6 +1249,91 @@ DEFECT <code>root_cause_type</code> + RELEASE
 <td>TeamFlow 宿主 <code>subagents</code> 注册表仍为空 → 离线 Agent
 Teams（<code>be-cf</code> + <code>qa-cf</code> + <code>fe-cf</code> +
 Lead 集成），全部门禁与验收保留</td>
+</tr>
+</tbody>
+</table>
+<h2 id="21-项目复盘r51">21. 项目复盘（r51）</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据</td>
+<td><code>V27__retrospective.sql</code>：<code>retrospective</code>（<code>code</code>
+<code>RTO-&lt;n&gt;</code>/<code>RTO-DEMO-*</code>、<code>type</code>
+`PHASE</td>
+</tr>
+<tr>
+<td>规则</td>
+<td>R1 触发条件（PHASE 必带版本；INCIDENT 必带回滚/P0/P1
+原因且关联缺陷须 P0/P1）→ 400 <code>RETRO_TRIGGER_NOT_MET</code>；R2
+关联同租户可见、需求去重上限 50；R3 状态机
+<code>DRAFT→start→IN_PROGRESS→submit_review→REVIEWING→close→CLOSED</code>（<code>CANCELLED</code>
+仅前两态）；R4 关闭前措施必须收口（409
+<code>RETRO_ACTIONS_OPEN</code>，detail.openSeqs）、<code>DONE→VERIFIED</code>
+需 <code>retro.action.verify</code> 且不许跳级；R5 到期 D-3 提醒 +
+逾期升级 PMO（<code>reminder_sent_at</code>/<code>escalated_at</code>
+幂等，另有手动入口 <code>POST /retrospectives/reminder-scan</code>）；R6
+故障类（回滚/P0/P1）提交评审前须 ≥1 附件（409
+<code>RETRO_INCIDENT_REPORT_REQUIRED</code>）；R7 建单按
+<code>RETROSPECTIVE</code> 生效集校验自定义字段必填；R8
+建单/流转/措施增删改全审计</td>
+</tr>
+<tr>
+<td>接口</td>
+<td><code>GET/POST /retrospectives</code>、<code>GET/PUT /retrospectives/{id}</code>、<code>POST/PUT/DELETE …/actions</code>、<code>POST …/transitions</code>、<code>POST /retrospectives/reminder-scan</code>、<code>GET /releases/{id}/retrospectives</code>（+单数别名）、<code>GET /requirements/{id}/retrospectives</code>；列表行内嵌
+<code>actionStats{total,open,done,verified,cancelled,overdue}</code>，详情带
+<code>allowedTransitions</code></td>
+</tr>
+<tr>
+<td>复用</td>
+<td>自定义字段（<code>RETROSPECTIVE</code>
+bizType，白名单扩展）与附件（<code>BIZ_RETROSPECTIVE</code>，含越权
+404）；通知走既有 <code>NotificationWriter</code>（best-effort）</td>
+</tr>
+<tr>
+<td>前端</td>
+<td><code>web/src/views/retro/{RetroListView,RetroDetailView,retroFlow.ts}</code>、<code>web/src/views/req/tabs/RetrospectivesTab.vue</code>（需求/版本反查
+tab）、<code>web/src/components/retro/RetroPill.vue</code>、<code>web/src/api/retrospectives.ts</code>；导航「协作
+→ 项目复盘」</td>
+</tr>
+<tr>
+<td>权限</td>
+<td>页 <strong>41</strong>（<code>retrospectives</code> +
+<code>retro:view</code>）、功能码 <strong>64</strong>、动作
+<strong>90</strong>（<code>retro.action.create/manage/verify/submit</code>）、每角色
+<strong>195</strong>、授权 <strong>2145</strong>（t1；分布 FUNCTION 704
+/ MENU 451 / ACTION 990）；<code>retro.action.submit</code> 绑
+<code>retro:view</code> 故 11 角色全 ALLOW，「只能改本人措施」由服务层按
+<code>ownerUserId</code> 再判；<code>PUT …/actions/{id}</code>
+的路由是页级，授权在服务层</td>
+</tr>
+<tr>
+<td>门禁</td>
+<td><code>make retro-verify</code> →
+<code>scripts/retro-verify.sh</code> <strong>48 条</strong>（S1 建单触发
+9 / S2 五段与字段 6 / S3 状态机 7 / S4 措施与提醒 10 / S5 附件 4 / S6
+双反查 3 / S7 隔离权限 4 / S8 负向自检 + teardown 5）；3
+条负向自检（tenantId 不放大范围、缺陷 P1→P2 后建单变红、required
+开关翻转）、<code>--dry-run</code>/<code>--static-only</code> 17
+条、teardown 双口径残留 0</td>
+</tr>
+<tr>
+<td>单测</td>
+<td><code>mvn -pl req-service -am test</code> →
+<strong>632</strong>（新增 <code>RetroRulesTest</code> 13 /
+<code>RetroErrorsTest</code> 7 / <code>RetrospectiveServiceTest</code>
+14）</td>
+</tr>
+<tr>
+<td>执行方式</td>
+<td>TeamFlow 宿主 <code>subagents</code> 注册表仍为空 → 离线 Agent
+Teams（<code>be-retro</code> + <code>qa-retro</code> +
+<code>fe-retro</code> + Lead 集成）</td>
 </tr>
 </tbody>
 </table>

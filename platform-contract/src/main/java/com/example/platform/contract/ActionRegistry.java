@@ -7,7 +7,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The 73 authorizable actions, in one place (r18; r39 appends the automation action).
+ * The 90 authorizable actions, in one place (r18; r39 appends the automation action, r51
+ * the four retrospective actions).
  *
  * <p>Before r18 an action was not a grant subject at all: the frontend decided whether to show a
  * button by a function code, so "may write wiki pages" and "may administer wiki spaces" shared one
@@ -180,6 +181,18 @@ public final class ActionRegistry {
             action("wiki.action.admin", "collab.wiki", "管理空间", "WIKI_ADMIN"),
             action("gantt.action.edit", "collab.gantt", "调整排期", "GANTT_EDIT"),
             action("flow.action.config", "collab.value-stream", "配置阶段", "FLOW_CONFIG"),
+
+            // ---- 项目复盘 retrospectives（r51）----
+            // 三个码都挂 retro:manage：矩阵里 PLATFORM_ADMIN / PMO / PRODUCT / SUB_BUSINESS_LEADER
+            // 是 ALLOW，DEV/QA 是 RESTRICTED（页面能进、自己的措施能改，建单与改他人单由服务层
+            // 按 ALLOW 再收一次），VENDOR_PM 是 DENY（只读）。highRisk=false：HIGH_RISK 是 r18
+            // 冻结的三条语义，新增会改变 s1 的高危断言口径。
+            action("retro.action.create", "retrospectives", "创建复盘单", "retro:manage"),
+            action("retro.action.manage", "retrospectives", "维护复盘单", "retro:manage"),
+            action("retro.action.verify", "retrospectives", "验证改进措施", "retro:manage"),
+            // Lead m00451 §5：DEV/QA/VENDOR_PM 对 retro:manage 是 DENY，但必须能提交本人
+            // 负责的措施，所以 submit 挂 retro:view（页面能力），归属人由服务层再判一次。
+            action("retro.action.submit", "retrospectives", "提交本人措施", "retro:view"),
 
             // ---- 自助报表 ana.reports ----
             action("report.action.generate", "ana.reports", "生成报表", "report:generate"),

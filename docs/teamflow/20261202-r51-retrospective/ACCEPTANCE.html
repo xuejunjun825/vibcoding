@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>r51 项目复盘 · 验收记录</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#r51-项目复盘--验收记录"
+id="toc-r51-项目复盘--验收记录">r51 项目复盘 · 验收记录</a>
+<ul>
+<li><a href="#1-门禁lead-逐个真跑2026-12-02"
+id="toc-1-门禁lead-逐个真跑2026-12-02">1. 门禁（Lead
+逐个真跑，2026-12-02）</a></li>
+<li><a href="#2-契约裁决已回写-docsteamflowdesign-retrospectivemd-11"
+id="toc-2-契约裁决已回写-docsteamflowdesign-retrospectivemd-11">2.
+契约裁决（已回写 <code>docs/teamflow/DESIGN-RETROSPECTIVE.md</code>
+§11）</a></li>
+<li><a href="#3-集成期修掉的真缺陷非门禁问题"
+id="toc-3-集成期修掉的真缺陷非门禁问题">3.
+集成期修掉的真缺陷（非门禁问题）</a></li>
+<li><a href="#4-演示验证platform-demo-reset-之后"
+id="toc-4-演示验证platform-demo-reset-之后">4.
+演示验证（<code>platform-demo-reset</code> 之后）</a></li>
+<li><a href="#5-残留与已知边界" id="toc-5-残留与已知边界">5.
+残留与已知边界</a></li>
+</ul></li>
+</ul></div>
+<h1 id="r51-项目复盘--验收记录">r51 项目复盘 · 验收记录</h1>
+<ul>
+<li>交付分支：<code>feat/retrospective</code>（从
+<code>39e3c04</code>）</li>
+<li>执行方式：<strong>离线 Agent Teams</strong>（TeamFlow
+<code>teamflow_start</code> 恒报「没有可用的子代理提供者（subagents
+注册表为空）」，沿用用户既有授权，保留全部门禁与验收）</li>
+<li>角色分工：<code>be-retro</code>（后端）、<code>qa-retro</code>（门禁）、<code>fe-retro</code>（前端）、Lead
+集成与复验</li>
+</ul>
+<h2 id="1-门禁lead-逐个真跑2026-12-02">1. 门禁（Lead
+逐个真跑，2026-12-02）</h2>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make retro-verify</code>（新增，48 条）</td>
+<td><strong>48/48 exit 0</strong>，teardown 双口径残留
+0；<code>--static-only</code> 17/17</td>
+</tr>
+<tr>
+<td><code>platform-verify</code></td>
+<td>208/208</td>
+</tr>
+<tr>
+<td><code>platform-test-negative</code></td>
+<td>132/132</td>
+</tr>
+<tr>
+<td><code>gate-order-verify</code></td>
+<td>21/21</td>
+</tr>
+<tr>
+<td><code>release-flow-verify</code></td>
+<td>44/44</td>
+</tr>
+<tr>
+<td><code>change-verify</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>access-verify</code></td>
+<td>219/219</td>
+</tr>
+<tr>
+<td><code>rbac-verify</code></td>
+<td>113/113（含 s0 计数 41/64/90/195/2145/27、s2 逐格 451+990）</td>
+</tr>
+<tr>
+<td><code>collab-verify</code></td>
+<td>257/257</td>
+</tr>
+<tr>
+<td><code>pdr-flow-verify</code></td>
+<td>66/66</td>
+</tr>
+<tr>
+<td><code>pool-ops-verify</code></td>
+<td>33/33</td>
+</tr>
+<tr>
+<td><code>baseline-verify</code></td>
+<td>34/34</td>
+</tr>
+<tr>
+<td><code>project-model-verify</code></td>
+<td>36/36</td>
+</tr>
+<tr>
+<td><code>editability-verify</code></td>
+<td>36/36（36 条、30 条可比）</td>
+</tr>
+<tr>
+<td><code>automation-verify</code></td>
+<td>40/40</td>
+</tr>
+<tr>
+<td><code>custom-field-verify</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>platform-demo-reset</code></td>
+<td><strong>80/80</strong></td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td>25/25</td>
+</tr>
+<tr>
+<td>单测 <code>mvn -pl req-service -am test</code></td>
+<td><strong>639</strong>（新增 RetroRulesTest 13 / RetroErrorsTest 7 /
+RetrospectiveServiceTest 18 / RetroScopeSqlTest 3）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-契约裁决已回写-docsteamflowdesign-retrospectivemd-11">2.
+契约裁决（已回写 <code>docs/teamflow/DESIGN-RETROSPECTIVE.md</code>
+§11）</h2>
+<ol type="1">
+<li><strong>CLOSED 判定优先于「可删性」判定</strong>：CLOSED
+后对措施的任何写操作只返回 <code>409 RETRO_CLOSED</code>。</li>
+<li><strong>措施四字段必填</strong>：<code>content</code>/<code>ownerUserId</code>/<code>dueDate</code>/<code>verifyMethod</code>，缺任一
+→ <code>400 VALIDATION_FAILED</code> + <code>detail.field</code>。</li>
+<li><strong>厂商可见性</strong>：<code>owner_user_id = 本人</code> ∨
+<code>EXISTS(retro_requirement ⋈ requirement WHERE assignee_vendor_id = 本人 vendor)</code>；列表/详情/附件上传全部叠加，越权
+404，不放大范围。</li>
+<li><strong>建单字段</strong>：INCIDENT 必须具备
+<code>incidentScope</code>；建单不收自定义字段值（值走
+<code>PUT /custom-fields/values</code>），R7 必填在建单时校验。</li>
+<li><strong>措施状态链式</strong>：<code>OPEN→DOING→DONE→VERIFIED</code>，不许跳级（<code>DOING→VERIFIED</code>
+400 <code>RETRO_ACTION_STATUS_INVALID</code>）。</li>
+<li><strong>反查 canonical
+用复数</strong>（<code>/releases/{id}/retrospectives</code>、<code>/requirements/{id}/retrospectives</code>），单数为兼容别名。</li>
+<li><strong><code>retro.action.submit</code> 绑
+<code>retro:view</code></strong>（11 角色全
+ALLOW），「只能改本人措施」由服务层 <code>ownerUserId</code>
+再判；<code>PUT …/actions/{id}</code> 路由是页级、授权在服务层。</li>
+<li><strong>逾期口径单一函数</strong>：<code>dueDate &lt; 今天 且 status NOT IN (DONE, VERIFIED, CANCELLED)</code>。</li>
+<li><strong>提醒语义</strong>：D-3
+天精确左界（<code>due_date = today + 3</code> 且未提醒过）；逾期当天提醒
++ 升级 PMO，<code>reminder_sent_at</code>/<code>escalated_at</code>
+幂等；手动入口 <code>POST /retrospectives/reminder-scan</code>
+与定时任务共用 Service 方法。</li>
+</ol>
+<h2 id="3-集成期修掉的真缺陷非门禁问题">3.
+集成期修掉的真缺陷（非门禁问题）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>缺陷</th>
+<th>修法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>CLOSED 后删措施返回 <code>RETRO_ACTION_NOT_DELETABLE</code> 而非
+<code>RETRO_CLOSED</code></td>
+<td><code>deleteAction</code> 在 <code>requireWritable</code> 之后先判
+<code>isClosed</code>（<code>RetrospectiveService.java:529-545</code>）</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>POST …/actions</code> 缺 <code>verifyMethod</code> 仍 201</td>
+<td>四字段必填 +
+<code>RetroErrors.validation(field)</code>（<code>:410-431</code>）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>VENDOR_PM</code> 能读全租户复盘</td>
+<td><code>VENDOR_VISIBILITY</code> 谓词 + <code>ScopeSql</code> 的
+<code>retrospective</code> 改 <code>DERIVED_VENDOR</code>，同一口径</td>
+</tr>
+<tr>
+<td>4</td>
+<td>建单省略 <code>ownerUserId</code> 时 NPE 500</td>
+<td>省略时落到建单人（<code>:253</code>）</td>
+</tr>
+<tr>
+<td>5</td>
+<td>厂商上传附件时 <code>No value supplied for __scopeUser</code>
+500</td>
+<td><code>ScopeSql.forTable</code> 对派生谓词补绑
+<code>__scopeUser</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>复盘详情/措施只回 id，页面显示「#5」「#8785」「未关联」</td>
+<td><code>SELECT_COLUMNS</code>/<code>ACTION_COLUMNS</code> 补
+<code>LEFT JOIN</code> 取
+<code>projectName</code>/<code>releaseCode</code>/<code>ownerName</code>/<code>verifiedByName</code>，前端优先显示名字</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-演示验证platform-demo-reset-之后">4.
+演示验证（<code>platform-demo-reset</code> 之后）</h2>
+<ul>
+<li><code>/retrospectives</code>：2 张演示复盘（<code>RTO-DEMO-1</code>
+阶段复盘/进行中/1 条逾期；<code>RTO-DEMO-2</code> 故障复盘/待评审），KPI
+区 2 / 1 / 1。</li>
+<li>详情：项目「订单中台」、版本「DEMO-REL-1」、负责人「产品经理-张」；五段正文、4
+条措施（责任人姓名、1 条红色逾期）、关联需求 3 条。</li>
+<li>需求详情 / 版本详情各有「复盘」tab，反查命中同一张单。</li>
+<li>厂商 <code>vendor1</code> 列表 0
+条（演示复盘未挂厂商承接需求，符合规则）、详情 404；跨租户 404。</li>
+</ul>
+<h2 id="5-残留与已知边界">5. 残留与已知边界</h2>
+<ol type="1">
+<li>厂商可见性谓词有<strong>两处定义</strong>（<code>RetrospectiveService.VENDOR_VISIBILITY</code>
+位置参数 / <code>ScopeSql.DERIVED_VENDOR</code>
+命名参数），改一处必须同步另一处（<code>RetroScopeSqlTest</code> 锁
+<code>ScopeSql</code> 侧）。</li>
+<li>建单 <code>ownerUserId</code>
+可省略（默认建单人）；若业务要求显式必填需再裁决。</li>
+<li>复盘对 <code>sprint/task/defect/release</code>
+的项目隔离仍只做成员校验（这些表暂无 <code>project_id</code> 列，与 r49
+遗留一致）。</li>
+<li>前端未做「提醒记录」可视化（只能从措施行的
+<code>reminderSentAt</code> 看），契约 §9 列为不做项。</li>
+</ol>
+</div></body></html>

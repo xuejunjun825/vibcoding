@@ -30,7 +30,9 @@ public final class CustomFieldRules {
 
     /** 支持的业务对象（契约 §3.1）。只增不改：新增一种要同时补读值/必填拦截/导出三处。 */
     public static final Set<String> BIZ_TYPES = Set.of(
-            "REQUIREMENT", "DEFECT", "TASK", "TEST_CASE", "RELEASE", "DEPLOY_ORDER");
+            "REQUIREMENT", "DEFECT", "TASK", "TEST_CASE", "RELEASE", "DEPLOY_ORDER",
+            // r51：复盘单的自定义字段（bizType=RETROSPECTIVE，契约 §7 的 retro_impact_level）。
+            "RETROSPECTIVE");
 
     /** 支持的字段类型（契约 §3.1）。 */
     public static final Set<String> VALUE_TYPES = Set.of(

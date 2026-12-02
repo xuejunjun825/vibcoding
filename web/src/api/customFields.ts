@@ -12,7 +12,15 @@ import { ApiError, http } from './client'
 const REQ = '/api/req'
 
 /** 业务对象白名单（DESIGN §3.1，与后端 MenuRegistry 同值） */
-export type BizType = 'REQUIREMENT' | 'DEFECT' | 'TASK' | 'TEST_CASE' | 'RELEASE' | 'DEPLOY_ORDER'
+export type BizType =
+  | 'REQUIREMENT'
+  | 'DEFECT'
+  | 'TASK'
+  | 'TEST_CASE'
+  | 'RELEASE'
+  | 'DEPLOY_ORDER'
+  // R51：项目复盘（bizId = retrospective.id），后端白名单见 DESIGN-RETROSPECTIVE §3.4
+  | 'RETROSPECTIVE'
 
 /** 字段类型（DESIGN §3.1） */
 export type ValueType = 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'DATE' | 'SELECT' | 'MULTI_SELECT' | 'USER'

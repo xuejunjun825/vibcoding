@@ -235,6 +235,36 @@ public final class PermissionRouteTable {
         rules.add(rule("GET", "^/custom-fields/(effective|values)$", page("req.pool")));
         rules.add(rule("PUT", "^/custom-fields/values$", page("req.pool")));
 
+        // r51 项目复盘（DESIGN-RETROSPECTIVE §4/§6）。两条挂在别的资源前缀下的读端点必须排在
+        // 各自的兜底之前：/requirements/{id}/retrospectives 若落到下面 `^/requirements.*$`，就
+        // 变成「有需求池页面即可读复盘」；/releases/{id}/retrospectives 若落到 `^/releases.*$`，
+        // 就变成「能看版本即可读复盘」——两者都绕开了 retro:view 这一层。
+        rules.add(rule("GET", "^/requirements/\\d+/retrospectives$", page("retrospectives")));
+        rules.add(rule("GET", "^/releases/\\d+/retrospectives$", page("retrospectives")));
+        // Lead 裁决的路径写的是单数 /release/{id}/retrospectives。两条都收：canonical 用复数，
+        // 单数是兼容别名，指向同一个服务方法，响应形状一致。
+        rules.add(rule("GET", "^/release/\\d+/retrospectives$", page("retrospectives")));
+        // 写端点用动作码而不是页面码：页面可见 ≠ 可建/可改。DEV/QA 在矩阵里是 RESTRICTED
+        // （路由放行、服务层按 ALLOW 再收一次），厂商是 DENY（挡在入口，只读）。
+        rules.add(rule("POST", "^/retrospectives$",
+                action("retrospectives", "retro.action.create")));
+        rules.add(rule("PUT", "^/retrospectives/\\d+$",
+                action("retrospectives", "retro.action.manage")));
+        rules.add(rule("POST", "^/retrospectives/\\d+/transitions$",
+                action("retrospectives", "retro.action.manage")));
+        rules.add(rule("POST", "^/retrospectives/\\d+/actions$",
+                action("retrospectives", "retro.action.manage")));
+        // 手动扫描：路由层只放行 manage，ADMIN/PMO 的收口在服务层按角色再做一次。
+        rules.add(rule("POST", "^/retrospectives/reminder-scan$",
+                action("retrospectives", "retro.action.manage")));
+        // 措施编辑：route 只校验「能进这页」，manage 或（submit 且本人负责）由服务层判
+        // （Lead m00451 §5——DEV/QA/VENDOR_PM 持 submit 而拿不到 manage）。
+        rules.add(rule("PUT", "^/retrospectives/\\d+/actions/\\d+$",
+                page("retrospectives")));
+        rules.add(rule("DELETE", "^/retrospectives/\\d+/actions/\\d+$",
+                action("retrospectives", "retro.action.manage")));
+        rules.add(rule(null, "^/retrospectives.*$", page("retrospectives")));
+
         rules.add(rule("GET", "^/projects.*$", page("pdr.review", "req.pool")));
         rules.add(rule(null, "^/projects.*$",
                 action("pdr.review", "req.action.pdr_review_start")));

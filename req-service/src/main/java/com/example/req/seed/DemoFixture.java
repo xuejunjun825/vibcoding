@@ -89,6 +89,13 @@ public final class DemoFixture {
     public static final long PDR_REVIEW_COUNT = 1;
     public static final long PDR_OPINION_COUNT = 6;
     public static final long PDR_ATTACHMENT_COUNT = 2;
+    /** r51 演示夹具：2 张复盘单（PHASE IN_PROGRESS / INCIDENT REVIEWING）+ 7 条措施 + 5 条关联需求。 */
+    public static final long RETRO_COUNT = 2;
+    public static final long RETRO_ACTION_COUNT = 7;
+    public static final long RETRO_REQUIREMENT_COUNT = 5;
+    public static final long RETRO_ATTACHMENT_COUNT = 1;
+    /** r51：1 个 RETROSPECTIVE 自定义字段（retro_impact_level）+ 2 条值。 */
+    public static final long RETRO_CUSTOM_FIELD_COUNT = 1;
     /**
      * r49：项目名册 12 行 = ORD 7（po1/pm/dev1/dev2/qa1/biz1/vendor1）+ INV 2（pm/dev2）
      * + VEN-A 3（vpm1/dev1/vendor1）。{@code /projects/mine} 的期望值（dev1=2、vpm1=1、biz1=1）
@@ -268,6 +275,11 @@ public final class DemoFixture {
             // 定义表在后。两表都只有 tenant_id，直接整表清。
             TableReset.purge("custom_field_value"),
             TableReset.purge("custom_field_def"),
+            // r51 复盘：措施 → 关联 → 主表，必须排在 requirement / `release` 之前。
+            // 三张表都有 tenant_id，直接整表清；漏掉会让 demo-reset 后旧复盘单仍指向已删需求。
+            TableReset.purge("retro_action"),
+            TableReset.purge("retro_requirement"),
+            TableReset.purge("retrospective"),
             TableReset.purge("test_case_review"),
             TableReset.purge("report_signoff"),
             TableReset.purge("test_report_version"),

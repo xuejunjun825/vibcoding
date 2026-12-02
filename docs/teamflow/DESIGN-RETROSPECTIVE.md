@@ -130,3 +130,59 @@
 - **B 门禁（`qa-retro`）**：`scripts/retro-verify.sh` + `scripts/tests/retro/_lib.sh` + `Makefile retro-verify` 目标，≥30 条。
 - **C 前端（`fe-retro`）**：`web/src/api/retrospectives.ts`、`web/src/views/retro/{RetroListView,RetroDetailView}.vue`、需求详情与版本详情「复盘」tab、路由与导航注册。
 - **D Lead 集成**：计数同步（脚本常量）、全量门禁复跑、截图、文档、提交与合回。
+
+## 11. 实现落地与集成裁决（2026-12-02）
+
+> 本节记录「契约 → 实现」的实际差异与集成期裁决；**以本节为准**覆盖上文冲突处。实现方：`be-retro`（后端）/ `qa-retro`（门禁）/ `fe-retro`（前端），Lead 集成。
+
+### 11.1 表结构实际落地（V27）
+
+- `retrospective` 额外两列 **`domain_id` / `vendor_id`**：`DataScope` 行级隔离需要冗余列，否则每次查询都要 join 版本/需求才能判可见域。
+- `retro_requirement` 额外一列 **`tenant_id`**：`TableReset.purge()` 要求表带 `tenant_id`，否则 `platform-demo-reset` 清不干净。
+- 额外索引：`idx_retro_project` / `idx_retro_status` / `idx_retro_domain` / `idx_retro_req_req` / `idx_retro_action_owner`。
+- Flyway 实测最高 **27**。
+
+### 11.2 接口增补
+
+- `POST /retrospectives` **直接接收 `incidentScope`**（INCIDENT 原子建单，不要求「建完再 PUT」）。
+- 列表行（`GET /retrospectives`）每行嵌套 **`actionStats{total,open,done,verified,cancelled,overdue}`**，逾期 KPI 一次拿准。
+- 详情返回 **`allowedTransitions`**（展示用；权威判定仍是 `POST …/transitions` 内的状态机校验，门禁交叉验两者一致）。
+- **`POST /retrospectives/reminder-scan`**（PLATFORM_ADMIN + PMO）→ `{scanned, reminded, escalated}`，与定时任务共用同一 Service 方法。
+- 反查路径 canonical 用**复数**：`GET /releases/{releaseId}/retrospectives`、`GET /requirements/{requirementId}/retrospectives`；单数 `/release/{id}/retrospectives` 保留为兼容别名（同一 handler，均 200）。
+- 自定义字段值**不在建单请求里**：建单后 `PUT /custom-fields/values?bizType=RETROSPECTIVE&bizId={id}`；R7 必填校验仍在建单时执行。
+
+### 11.3 错误码定稿
+
+`INVALID_RETRO_TYPE`(400) / `INVALID_TRIGGER_REASON`(400) / `RETRO_TRIGGER_NOT_MET`(400, `detail.reason`) / `RETRO_RELEASE_REQUIRED`(400) / `RETRO_INCIDENT_SCOPE_REQUIRED`(400) / `RETRO_ACTIONS_OPEN`(409, `detail.openSeqs[]`) / `RETRO_CLOSED`(409) / `RETRO_INCIDENT_REPORT_REQUIRED`(409) / `RETRO_ACTION_REMINDED`(409, `detail.reminderSentAt`) / `RETRO_ACTION_NOT_DELETABLE`(409) / `RETRO_NOT_ALLOWED`(403) / 状态流转非法复用 `ILLEGAL_TRANSITION`(409, `detail.from`/`detail.action`)。
+
+### 11.4 语义定稿
+
+- **逾期口径（单一函数）**：`dueDate < 今天` 且 `status NOT IN (DONE, VERIFIED, CANCELLED)`；列表 `overdue=true`、`actionStats.overdue`、提醒与升级三处共用。
+- **D-3 提醒**：`due_date = today + 3` 且 `reminder_sent_at IS NULL`（精确右边界，不是「≤3 天」）；逾期当天提醒责任人 + 通知 PMO，`escalated_at` 幂等。
+- **R6** 只对 `triggerReason ∈ {ROLLBACK, P0_DEFECT, P1_DEFECT}` 生效；`MANUAL` 的事故复盘不要求附件。
+- **措施验证**：`DONE → VERIFIED` 需要 `retro.action.verify`，且当前状态必须已是 `DONE`（禁止跳级）。
+- **日期约束**：措施 `dueDate` 新增时不早于今天、更新时不早于该措施 `created_at`。
+- **删除措施**：仅 `OPEN` 且未发过提醒；否则 `RETRO_ACTION_NOT_DELETABLE` / `RETRO_ACTION_REMINDED`。
+- **CLOSED 后**：正文、措施增删改、流转一律 409 `RETRO_CLOSED`；附件仍可下载。
+
+### 11.5 权限与计数定稿（实测 tenant 1）
+
+| 指标 | 值 |
+|---|---|
+| 页面 | **41**（新增 `retrospectives`，功能码 `retro:view`） |
+| 功能码 | **64**（新增 `retro:view` / `retro:manage`） |
+| 动作 | **90**（新增 `retro.action.create` / `manage` / `verify` / `submit`） |
+| 每角色授权行 | **195**（64 + 41 + 90） |
+| `sys_role_permission`（t1） | **2145**（11 × 195） |
+| 分布（t1） | FUNCTION **704** / MENU **451** / ACTION **990** |
+| Flyway | **27** |
+
+- `retro.action.submit` 绑 `retro:view`，因此 **11 个角色 submit 全 ALLOW**（含 BUSINESS/MGMT/OPS/SUB_BUSINESS），不局限于 DEV/QA/厂商：VENDOR_PM 对 `retro:manage` 是 DENY，必须挂一个它 ALLOW 的功能码；「只能改本人措施」由服务层按 `ownerUserId` 再判。
+- `PUT /retrospectives/{id}/actions/{actionId}` 的路由是**页级**（`page("retrospectives")`），授权在服务层：`manage` 或（`submit` 且 `ownerUserId == 当前用户`）；正文 `PUT` 与 `transitions` 仍需 `manage`。
+
+### 11.6 演示数据定稿
+
+- `RTO-DEMO-1`：PHASE / `BIG_RELEASE` / `IN_PROGRESS` / 负责 pm / 4 条措施（含 1 条**已逾期**，用于演示提醒与升级）。
+- `RTO-DEMO-2`：INCIDENT / **`P1_DEFECT`**（演示缺陷 `DEMO-D-01` 本身是 P1，改 P0 会与演示缺陷数据矛盾）/ `REVIEWING` / 1 个故障报告附件 / 3 条措施。
+- 自定义字段 `retro_impact_level`（SELECT 3 选项，bizType `RETROSPECTIVE`）。
+- 关联需求 5 条；`RTO-DEMO-*` 是固定 code，生产 code 自增 `RTO-<n>`，格式断言 `^RTO-(DEMO-[0-9]+|[0-9]+)$`。
