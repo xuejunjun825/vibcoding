@@ -31,6 +31,7 @@ import {
 import ApprovalTab from '@/views/req/tabs/ApprovalTab.vue'
 import ChildrenTab from '@/views/req/tabs/ChildrenTab.vue'
 import PdrReviewTab from '@/views/req/tabs/PdrReviewTab.vue'
+import RetrospectivesTab from '@/views/req/tabs/RetrospectivesTab.vue'
 import AssignVendorDialog from '@/views/req/dialogs/AssignVendorDialog.vue'
 import DefectsTab from '@/views/req/tabs/DefectsTab.vue'
 import IntegrationTab from '@/views/req/tabs/IntegrationTab.vue'
@@ -90,7 +91,7 @@ const approvalError = ref('')
 const approvalForbidden = ref(false)
 const estimateForbidden = ref(false)
 
-const TAB_KEYS = ['overview', 'children', 'pdr', 'tasks', 'testing', 'defects', 'approval', 'change', 'trace', 'integration', 'documents'] as const
+const TAB_KEYS = ['overview', 'children', 'pdr', 'tasks', 'testing', 'defects', 'approval', 'change', 'trace', 'retro', 'integration', 'documents'] as const
 type TabKey = (typeof TAB_KEYS)[number]
 const activeTab = ref<TabKey>(TAB_KEYS.includes(String(route.query.tab) as TabKey) ? (String(route.query.tab) as TabKey) : 'overview')
 const tabCounts = reactive({ children: 0, tasks: 0, changePending: 0 })
@@ -198,6 +199,7 @@ const tabs = computed(() => [
   { key: 'approval', label: '审批' },
   { key: 'change', label: '变更', badge: tabCounts.changePending },
   { key: 'trace', label: '追溯' },
+  { key: 'retro', label: '复盘' },
   { key: 'integration', label: '集成' },
   { key: 'documents', label: '文档' },
 ])
@@ -855,6 +857,7 @@ onMounted(async () => {
           :requirement-id="detail.id"
           :fallback-mr-url="detail.delivery?.mrUrl ?? ''"
         />
+        <RetrospectivesTab v-else-if="activeTab === 'retro'" mode="requirement" :target-id="detail.id" />
         <DocumentsTab v-else-if="activeTab === 'documents'" :requirement-id="detail.id" />
         <CustomFieldValuesPanel
           v-if="activeTab === 'overview'"

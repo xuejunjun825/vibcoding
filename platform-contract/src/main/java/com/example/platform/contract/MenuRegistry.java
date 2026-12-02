@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The 37 authorizable pages, in one place (r18; r39 appends the automation page).
+ * The 41 authorizable pages, in one place (r18; r39 appends the automation page, r51 the
+ * retrospective page).
  *
  * <p>A page code is the subject a role is granted in {@code sys_role_permission}
  * ({@code subject_type = 'MENU'}) and the thing the frontend route guard, the navigation and the
@@ -90,6 +91,11 @@ public final class MenuRegistry {
                     List.of("WIKI_VIEW"), 20),
             new MenuPage("collab.value-stream", "协作", "价值流", "value-stream",
                     List.of("FLOW_VIEW"), 30),
+            // r51 项目复盘：页面挂「协作」组（契约 §6），sort 40 接在价值流之后。
+            // 绑定 retro:view 而不是空列表——「厂商只读」要求厂商账号也能进这一页，
+            // 而 retro:manage 是写口；两层功能码分开后，页面可见性与写能力才不互相绑架。
+            new MenuPage("retrospectives", "协作", "项目复盘", "retrospective-list",
+                    List.of("retro:view"), 40),
 
             // ---- 分析域 ----
             new MenuPage("qa.trace", "分析域", "追溯矩阵", "traceability",

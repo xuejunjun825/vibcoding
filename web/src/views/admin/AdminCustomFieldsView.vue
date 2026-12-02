@@ -29,6 +29,7 @@ const BIZ_TABS: Array<{ value: BizType; label: string }> = [
   { value: 'TEST_CASE', label: '用例' },
   { value: 'RELEASE', label: '发布单' },
   { value: 'DEPLOY_ORDER', label: '上线单' },
+  { value: 'RETROSPECTIVE', label: '复盘' },
 ]
 
 const TYPE_OPTIONS: Array<{ value: ValueType; label: string; hint: string }> = [
@@ -282,7 +283,7 @@ onMounted(() => {
       <div>
         <h2>自定义字段</h2>
         <p class="muted">
-          给需求、缺陷、任务、用例、发布单、上线单补充租户自定义属性；字段停用后不再出现在业务表单与筛选中，已填的值保留。
+          给需求、缺陷、任务、用例、发布单、上线单、复盘补充租户自定义属性；字段停用后不再出现在业务表单与筛选中，已填的值保留。
         </p>
       </div>
       <el-button type="primary" @click="openCreate">新建字段</el-button>

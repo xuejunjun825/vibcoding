@@ -53,6 +53,8 @@ public class AttachmentService {
     public static final String BIZ_WIKI_PAGE = "WIKI_PAGE";
     /** r41：PDR 评审附件，{@code biz_id = pdr_review.id}（设计 §4.2）。 */
     public static final String BIZ_PDR_REVIEW = "PDR_REVIEW";
+    /** r51：项目复盘附件，{@code biz_id = retrospective.id}（契约 R6 的故障报告）。 */
+    public static final String BIZ_RETROSPECTIVE = "RETROSPECTIVE";
 
     /**
      * PDR 评审附件的类型白名单（R7）：pdf/docx/xlsx/png/jpg/zip/csv/md。
@@ -139,6 +141,11 @@ public class AttachmentService {
         if (biz.locked()) {
             throw new ApiException(409, "PLAN_DATA_LOCKED",
                     "测试计划已完成，测试数据与附件只读", Map.of("planId", bizId));
+        }
+        if (BIZ_RETROSPECTIVE.equals(type) && biz.closed()) {
+            // 复盘收口/取消后附件只读：附件是 R6 提交评审前的证据，结束后再传会绕过那一步。
+            throw new ApiException(409, "RETRO_CLOSED", "复盘单已结束，附件只读",
+                    Map.of("retroId", bizId));
         }
         if (BIZ_PDR_REVIEW.equals(type)) {
             // R7：只有评审人/发起人能上传，且只在 IN_REVIEW 期间（结束后只读）。
@@ -260,10 +267,15 @@ public class AttachmentService {
     }
 
     /** Resolved business object: the scope anchor for the attachment row. */
-    private record Scoped(Object domainId, Object vendorId, boolean locked) {
+    private record Scoped(Object domainId, Object vendorId, boolean locked, String status) {
 
         Scoped(Object domainId, Object vendorId) {
-            this(domainId, vendorId, false);
+            this(domainId, vendorId, false, null);
+        }
+
+        /** 复盘单的终态（CLOSED/CANCELLED）对附件是只读的。 */
+        boolean closed() {
+            return "CLOSED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status);
         }
     }
 
@@ -302,6 +314,14 @@ public class AttachmentService {
                       JOIN requirement r ON r.id = pr.requirement_id
                      WHERE pr.id = :id AND /*scope:r*/
                     """, Map.of("id", bizId));
+            // r51：复盘单在 V27 里冗余了 domain_id / vendor_id（契约表没有这两列，见偏差清单），
+            // 锚点因此直接取本行；作用域标记打在自己身上，与 test_plan 的写法一致。status 用来
+            // 判「已结束只读」，不让附件绕过 R6。
+            case BIZ_RETROSPECTIVE -> row = jdbc.one("""
+                    SELECT r.domain_id AS domain_id, r.vendor_id AS vendor_id, r.status AS status
+                      FROM retrospective r
+                     WHERE r.id = :id AND /*scope:r*/
+                    """, Map.of("id", bizId));
             default -> row = jdbc.one("""
                     SELECT df.domain_id AS domain_id, df.vendor_id AS vendor_id
                       FROM defect df
@@ -311,16 +331,16 @@ public class AttachmentService {
         if (row == null) {
             return null;
         }
-        boolean locked = BIZ_TEST_PLAN.equals(type) && "COMPLETED".equalsIgnoreCase(
-                row.get("status") == null ? "" : String.valueOf(row.get("status")));
-        return new Scoped(row.get("domain_id"), row.get("vendor_id"), locked);
+        String status = row.get("status") == null ? null : String.valueOf(row.get("status"));
+        boolean locked = BIZ_TEST_PLAN.equals(type) && "COMPLETED".equalsIgnoreCase(status);
+        return new Scoped(row.get("domain_id"), row.get("vendor_id"), locked, status);
     }
 
     private static String normalizeType(String bizType, boolean required) {
         if (bizType == null || bizType.isBlank()) {
             if (required) {
                 throw new ApiException(400, "BIZ_TYPE_REQUIRED",
-                        "bizType 必填（REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW）", null);
+                        "bizType 必填（REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE）", null);
             }
             return null;
         }
@@ -331,9 +351,11 @@ public class AttachmentService {
             case "TEST_PLAN", "TESTPLAN" -> BIZ_TEST_PLAN;
             case "WIKI_PAGE", "WIKIPAGE" -> BIZ_WIKI_PAGE;
             case "PDR_REVIEW", "PDRREVIEW" -> BIZ_PDR_REVIEW;
+            case "RETROSPECTIVE", "RETRO" -> BIZ_RETROSPECTIVE;
             default -> throw new ApiException(400, "BIZ_TYPE_UNSUPPORTED",
                     "不支持的 bizType：" + bizType
-                            + "（仅 REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW）", null);
+                            + "（仅 REQ / DEFECT / TEST_PLAN / WIKI_PAGE / PDR_REVIEW / RETROSPECTIVE）",
+                    null);
         };
     }
 

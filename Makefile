@@ -157,3 +157,8 @@ project-model-verify: ## 项目模型门禁 S1–S8 共 36 条（四级主数据
 .PHONY: custom-field-verify
 custom-field-verify: ## 自定义字段门禁 S1–S8 共 46 条（6 bizType × 7 valueType/生效集/值写入/四处同源/筛选/审批必填/隔离与权限；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
 	@./scripts/custom-field-verify.sh
+
+# ---- r51 项目复盘 (20261202-r51) ----
+.PHONY: retro-verify
+retro-verify: ## 复盘门禁 S1–S8 共 48 条（建单触发/五段与自定义字段/状态机/措施闭环/故障附件/双向反查/隔离权限/负向自检；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/retro-verify.sh

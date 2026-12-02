@@ -35,7 +35,9 @@ public class CustomFieldBizGuardImpl implements CustomFieldBizGuard {
             "TASK", "task",
             "TEST_CASE", "test_case",
             "RELEASE", "`release`",
-            "DEPLOY_ORDER", "deploy_order");
+            "DEPLOY_ORDER", "deploy_order",
+            // r51：复盘单。迁移给了 project_id，所以它同时进 PROJECT_AWARE。
+            "RETROSPECTIVE", "retrospective");
 
     /**
      * 带 {@code project_id} 列的业务表。r49 只给 {@code requirement} 加了项目维度，
@@ -43,7 +45,7 @@ public class CustomFieldBizGuardImpl implements CustomFieldBizGuard {
      * <b>按表选择</b>，不能拼成一条通用 SQL：`SELECT id, project_id FROM \`release\`` 会直接
      * {@code Unknown column 'project_id'} 抛 500（实测）。新增带项目维度的对象时改这一处即可。
      */
-    private static final Set<String> PROJECT_AWARE = Set.of("REQUIREMENT");
+    private static final Set<String> PROJECT_AWARE = Set.of("REQUIREMENT", "RETROSPECTIVE");
 
     private final SysDb db;
 

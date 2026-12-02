@@ -158,8 +158,8 @@ class RbacSeedEquivalenceTest {
         long allowed = ActionRegistry.actions().stream()
                 .filter(action -> RbacSeeder.actionAccessFor("VENDOR_PM", action) == Access.ALLOW)
                 .count();
-        assertEquals(9L, allowed,
-                "VENDOR_PM keeps 9 actions (86 − 16 overrides − 61 derived DENY; r50 denies customfield.action.manage)");
+        assertEquals(10L, allowed,
+                "VENDOR_PM keeps 10 actions (r51: + retro.action.submit via retro:view)");
     }
 
     /** A page that binds no function code is not narrowed by the function layer. */
@@ -186,9 +186,9 @@ class RbacSeedEquivalenceTest {
     }
 
     @Test
-    void totalRowsAreTwoThousandAndTwo() {
-        assertEquals(2068L, rowCount(),
-                "11 roles × (62 functions + 40 pages + 86 actions) seeded rows per tenant");
+    void totalRowsAreTwoThousandOneHundredFortyFive() {
+        assertEquals(2145L, rowCount(),
+                "11 roles × (64 functions + 41 pages + 90 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {
