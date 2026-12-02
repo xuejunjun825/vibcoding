@@ -218,14 +218,14 @@ check_count() {
 }
 
 check_count requirements   13 "需求 13 条（小链路，r47 新增 DEMO-R-13）"
-check_count releases        1 "版本 1 个"
+check_count releases        2 "版本 2 个"
 check_count milestones      1 "里程碑 1 个（甘特版本视图）"
 check_count sprints         2 "迭代 2 个（r53：DEMO-SPRINT-1 ACTIVE + DEMO-SPRINT-2 PLANNING）"
 check_count tasks           8 "任务 8 行（甘特任务视图）"
 check_count testCases      12 "用例 12 条"
 check_count testPlans       1 "测试计划 1 个"
 check_count planCases      10 "计划-用例 10 条（≥10 才可执行）"
-check_count defects         3 "缺陷 3 条"
+check_count defects         6 "缺陷 6 条"
 check_count po1Visible      9 "隔离基线 po1 可见需求 = 9"
 check_count vendorAVisible  3 "隔离基线 vendor1（VEN-A）可见需求 = 3"
 check_count vendorBVisible  0 "隔离基线 vendor2（VEN-B）可见需求 = 0"
@@ -688,7 +688,7 @@ check_vendor_release_chain() {
 check_vendor_release_chain
 check_total vpm1 "/api/deliver/testcases?page=1&size=50" ge 3 "vpm1 用例库非空（3 条 VEN-A 用例）"
 check_total vendor1 "/api/req/releases?page=1&size=50" ge 1 "vendor1 版本计划非空（同厂商 VEN-A）"
-check_total admin "/api/req/releases?page=1&size=50" eq 1 "admin 版本列表 = 1（重置只有 DEMO-REL-1）"
+check_total admin "/api/req/releases?page=1&size=50" eq 2 "admin 版本列表 = 2（DEMO-REL-1 计划中 + DEMO-REL-2 已发布）"
 check_total admin "/api/deliver/testcases?page=1&size=50" eq 12 "admin 用例库 = 12（未新增行）"
 API_TOKEN=""
 API_TENANT=""
@@ -706,14 +706,14 @@ check_count_any() {
         || fail "${label}（期望 ${want}，实际 ${got:-<缺 ${k1}/${k2} 键>}）" \
             "重置计数由 DemoResetService 返回，缺键说明 r18 段还没接进 reset 响应"
 }
-check_count_any rolePermission role_permission 2167 "授权行 role_permission = 2167（11 角色 × 197）"
+check_count_any rolePermission role_permission 2178 "授权行 role_permission = 2178（11 角色 × 198）"
 check_count_any customRoles custom_roles 0 "自定义角色 = 0（重置只留内置 11 个）"
 
 RBAC_TENANT_ROWS="$(db_count sys_role_permission "tenant_id = ${TENANT_ID}")"
-[[ "${RBAC_TENANT_ROWS}" == "2167" ]] \
+[[ "${RBAC_TENANT_ROWS}" == "2178" ]] \
     && pass "库内授权行 ${RBAC_TENANT_ROWS} 行（服务端计数之外的独立复核）" \
-    || fail "库内授权行 ${RBAC_TENANT_ROWS:-<空>} 行，期望 2167" \
-            "计数表自报与服务端同源；这条独立查库，两处都说 2167 才算数"
+    || fail "库内授权行 ${RBAC_TENANT_ROWS:-<空>} 行，期望 2178" \
+            "计数表自报与服务端同源；这条独立查库，两处都说 2178 才算数"
 
 # r24：第 11 个内置角色在演示账号上必须有落脚点 —— 角色与厂商必须成对出现，
 # 少一个就是「列表看得见、写什么都 403」的空壳账号（PRD AC-12）。
@@ -729,20 +729,20 @@ VPM_ROLE_VENDOR="$(db_q "SELECT CONCAT(r.code, '/', COALESCE(v.code, 'NULL'))
             "SeedService 的 userDefs 必须给 vpm1 同时写角色码与厂商码"
 
 VPM_ROWS="$(db_count sys_role_permission "tenant_id = ${TENANT_ID} AND role_id = (SELECT id FROM sys_role WHERE tenant_id = ${TENANT_ID} AND code = 'VENDOR_PM')")"
-[[ "${VPM_ROWS}" == "197" ]] \
-    && pass "VENDOR_PM 授权 ${VPM_ROWS} 行（11 个角色各 197 格）" \
+[[ "${VPM_ROWS}" == "198" ]] \
+    && pass "VENDOR_PM 授权 ${VPM_ROWS} 行（11 个角色各 198 格）" \
     || fail "VENDOR_PM 授权 ${VPM_ROWS:-<空>} 行，期望 197" \
-            "RbacSeeder 必须给第 11 个内置角色落满 197 格（r50 customfield.action.manage、r53 req.action.sprint_assign），V13 只保证角色存在"
+            "RbacSeeder 必须给第 11 个内置角色落满 198 格（r50 customfield.action.manage、r53 req.action.sprint_assign、r55 defect.action.disposition），V13 只保证角色存在"
 
 BAD_ROLE_ROWS="$(db_q "SELECT COUNT(*) FROM (
         SELECT r.id FROM sys_role r
          WHERE r.tenant_id = ${TENANT_ID} AND r.builtin = 1
            AND (SELECT COUNT(*) FROM sys_role_permission p
-                 WHERE p.tenant_id = r.tenant_id AND p.role_id = r.id) <> 197) x")"
+                 WHERE p.tenant_id = r.tenant_id AND p.role_id = r.id) <> 198) x")"
 [[ "${BAD_ROLE_ROWS}" == "0" ]] \
-    && pass "11 个内置角色每个恰好 197 行授权" \
-    || fail "有 ${BAD_ROLE_ROWS:-?} 个内置角色的授权行数不等于 197" \
-            "2167 = 11 × 197：缺格说明预设没覆盖到新角色，多格说明有重复 upsert"
+    && pass "11 个内置角色每个恰好 198 行授权" \
+    || fail "有 ${BAD_ROLE_ROWS:-?} 个内置角色的授权行数不等于 198" \
+            "2178 = 11 × 197：缺格说明预设没覆盖到新角色，多格说明有重复 upsert"
 
 roleperm_audit_view() {
     db_q "SELECT p.access
@@ -768,7 +768,7 @@ else
     [[ "${DIRTIED}" == "DENY" && "${RESTORED}" == "${PRESET_ACCESS}" ]] \
         && pass "被改过的授权格回到预设（audit:view ${DIRTIED} → ${RESTORED}）" \
         || fail "授权格未回预设：污染后 ${DIRTIED:-<空>}，重置后 ${RESTORED:-<空>}，预设 ${PRESET_ACCESS}" \
-                "重置必须用 RbacSeeder 的推导覆盖内置角色的 2167 行（upsert），不能只删自定义角色的行"
+                "重置必须用 RbacSeeder 的推导覆盖内置角色的 2178 行（upsert），不能只删自定义角色的行"
 fi
 
 CUSTOM_ROLES_DB="$(db_count sys_role "tenant_id = ${TENANT_ID} AND builtin = 0")"

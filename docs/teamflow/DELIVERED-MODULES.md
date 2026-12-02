@@ -313,3 +313,12 @@
 - 计数：页 41 / 功能码 64 / 动作 92 / 每角色 197 / 授权 2167 / ACTION 格 1012 / Flyway 31。
 - 门禁：`make pool-query-verify` 43 条（S1 多值、S2 运算符、S3 视图 CRUD、S4 应用视图、S5 同源、S6 隔离、S7 审计与默认、S8 自检）；既有 19 套保持全绿；单测 736。
 - 执行方式：离线 Agent Teams（TeamFlow 宿主 `subagents` 注册表为空）。
+
+## 26. 测试遗留缺陷处置（r55）
+
+- **迁移**：`V32__defect_disposition.sql`（`defect_disposition` 表 + 3 索引 + 生成列 `active_key` 保「一缺陷一在案」；无 FK，两段 information_schema 守卫）。
+- **接口**：`GET /defects/legacy?releaseId=&includeClosed=&status=&measure=&overdue=`（裸数组）、`GET /defects/legacy/summary`、`POST /defects/{id}/disposition`、`PUT /defects/dispositions/{id}`、`POST /defects/dispositions/{id}/close`、`GET /defects/{id}/dispositions`、`POST /defects/legacy/reminder-scan`。
+- **规则**：R1 只允许 PUBLISHED 版本的未关闭缺陷；R2 一缺陷一 ACTIVE 处置；R3 三种措施与目标版本校验；R4 豁免原因 ≥10 字、P0/P1 禁豁免；R5 缺陷落 CLOSED 时自动结案处置；R6 逾期判定（`due_date < 今天`）与每日 09:30 提醒（同日同处置只发一条）；R7 四类审计；R8 隔离与权限（厂商只见本厂商缺陷）。
+- **计数**：页 41 / 功能码 64 / 动作 **93** / 每角色 **198** / 授权 **2178** / ACTION 格 **1023** / Flyway **32**。
+- **门禁**：新增 `make legacy-defect-verify` **41 条**（S1–S8），既有 20 套保持全绿；单测 deliver **131**（+40）、req **736**。
+- **执行方式**：TeamFlow 宿主仍不可用（子代理注册表为空），本轮由 Agent Teams 离线执行，Lead 复验与提交。

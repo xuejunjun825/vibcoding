@@ -17,6 +17,7 @@ import ErrorState from '@/components/ErrorState.vue'
 import PriorityDot from '@/components/PriorityDot.vue'
 import ScopeChip from '@/components/ScopeChip.vue'
 import StatusPill from '@/components/StatusPill.vue'
+import LegacyDispositionCard from '@/components/deliver/LegacyDispositionCard.vue'
 import '@/views/deliver/shared.css'
 
 /**
@@ -374,6 +375,8 @@ watch(() => route.params.id, load)
           </section>
         </aside>
       </div>
+
+      <LegacyDispositionCard :defect="defect" />
     </template>
 
     <ConfirmDialog

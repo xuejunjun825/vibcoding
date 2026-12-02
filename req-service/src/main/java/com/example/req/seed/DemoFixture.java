@@ -34,6 +34,16 @@ public final class DemoFixture {
     public static final String DEFECT_CODE_PREFIX = "DEMO-D-";
     public static final String RELEASE_CODE = "DEMO-REL-1";
     /**
+     * r55 第二个版本：<b>已发布</b>，用来承载「遗留缺陷」。
+     *
+     * <p>为什么要再加一个版本而不是把遗留缺陷挂到 {@code DEMO-REL-1}：契约 §5 R1 规定只有
+     * {@code PUBLISHED} 版本上的缺陷才允许登记处置，而 {@code DEMO-REL-1} 在演示里必须保持
+     * {@code PLAN}（它要走完 release-flow 才会发布）。所以「已发布的上一版」是演示必需的历史，
+     * 不是随手加的数据——发布日取「昨天」，让演示里的逾期样本一眼能对上。</p>
+     */
+    public static final String RELEASE2_CODE = "DEMO-REL-2";
+    public static final String RELEASE2_NAME = "演示版本 2026-11（已发布）";
+    /**
      * r53 演示迭代（契约 §7）：名字就是身份，脚本与文档都按它找行。
      *
      * <p>r53 之前只有一个 PLANNING 迭代、起止日跟着「今天」浮动。契约 §7 把迭代钉成固定日历：
@@ -85,14 +95,20 @@ public final class DemoFixture {
 
     /** 期望计数（AC-13）：服务自检与脚本渲染计数表共用同一组数字。 */
     public static final long REQUIREMENT_COUNT = 13;
-    public static final long RELEASE_COUNT = 1;
+    /** r55：DEMO-REL-1（PLAN）+ DEMO-REL-2（PUBLISHED）。 */
+    public static final long RELEASE_COUNT = 2;
     public static final long SPRINT_COUNT = 2;
     public static final long TASK_COUNT = 8;
     public static final long MILESTONE_COUNT = 1;
     public static final long CASE_COUNT = 12;
     public static final long PLAN_COUNT = 1;
     public static final long PLAN_CASE_COUNT = 10;
-    public static final long DEFECT_COUNT = 3;
+    /** r55：3 条历史缺陷（DEMO-D-01..03）+ 3 条遗留缺陷（DEMO-D-04..06）。 */
+    public static final long DEFECT_COUNT = 6;
+    /** r55：遗留缺陷 3 条（已发布版本上）；其中 2 条有处置、1 条故意不登记。 */
+    public static final long LEGACY_DEFECT_COUNT = 3;
+    /** r55：演示里只有 2 条处置——1 条逾期 WAIVE、1 条 DEFER 到 DEMO-REL-1，第 3 条缺陷故意不登记。 */
+    public static final long DISPOSITION_COUNT = 2;
     /**
      * 种子通知 4 条——不是"重置后全表通知数"。
      *
@@ -329,6 +345,10 @@ public final class DemoFixture {
             TableReset.purge("test_case_step"),
             TableReset.purge("test_case_version"),
             TableReset.purge("test_case"),
+            // r55：处置是缺陷的子表（按 defect_id 关联，没有外键但语义上从属），必须比 defect_history
+            // 更早清——道理同 defect_history：先删引用方再删被引用方，否则 V32 之后这里会留孤儿行，
+            // 下一次重置的「处置数」自检就会多出上次的残留。
+            TableReset.purge("defect_disposition"),
             TableReset.purge("defect_history"),
             TableReset.purge("defect"),
             TableReset.purgeByParent("req_change_item", "change_id", "req_change"),
@@ -866,6 +886,36 @@ public final class DemoFixture {
         return rows;
     }
 
+    /**
+     * r55 遗留缺陷：挂在 {@link #RELEASE2_CODE}（已发布）上的 3 条 IN_PROGRESS 缺陷。
+     *
+     * <p>与 {@link #DEFECTS} 分开两张表，是因为它们绑定的版本不同：上面 3 条是「当前版本里正在
+     * 处理的问题」，这 3 条是「上一版带走的问题」。合成一张再按行判断版本会让插入循环里多一个
+     * 三元表达式，而版本归属是这两个集合唯一且本质的差别。</p>
+     *
+     * <p>三条各代表一种处置状态：04 = 已登记且逾期（WAIVE）、05 = 已登记顺延（DEFER）、
+     * 06 = <b>未登记</b>（summary 的 {@code pending} 必须是 1，靠它）。</p>
+     */
+    private static final String[][] LEGACY_DEFECTS = {
+            {"DEMO-D-04", "DEMO-R-03", "导出对账结果偶发超时", "P2", "P2", "IN_PROGRESS", "ORD", "dev1"},
+            {"DEMO-D-05", "DEMO-R-04", "预警订阅重复推送", "P2", "P2", "IN_PROGRESS", "ORD", "dev2"},
+            {"DEMO-D-06", "DEMO-R-13", "帮助文档截图过期", "P3", "P3", "IN_PROGRESS", "ORD", "po1"},
+    };
+
+    /**
+     * r55 演示处置（2 条，绑在遗留缺陷上）：defectCode, measure, reason, closingCondition,
+     * dueDateOffsetDays, targetReleaseCode。
+     *
+     * <p>{@code dueDateOffsetDays} 用「相对今天」而不是固定日期：逾期样本必须是「今天已经逾期」
+     * 才有意义，写死 2026-11-30 会让演示在 12 月之后反而变成「没逾期」。</p>
+     */
+    private static final Object[][] DISPOSITIONS = {
+            {"DEMO-D-04", "WAIVE", "对账导出超时只在百万行极端数据下出现，已评估不影响结算正确性",
+                    "下一版接入异步导出后由 QA 用同一份百万行数据回归，通过即视为关闭", -1, ""},
+            {"DEMO-D-05", "DEFER_TO_RELEASE", "重复推送根因在消息网关幂等，改造成本高，随本版一起交付",
+                    "DEMO-REL-1 发布验收时由 QA 验证同一预警只收到一条通知", 7, "DEMO-REL-1"},
+    };
+
     /** code, requirementCode, title, severity, priority, status, domain, handler。 */
     private static final String[][] DEFECTS = {
             {"DEMO-D-01", "DEMO-R-03", "审批通过后状态未流转", "P1", "P1", "IN_PROGRESS", "ORD", "dev1"},
@@ -880,6 +930,36 @@ public final class DemoFixture {
                     spec[0], spec[1], spec[2], spec[3], spec[4], spec[5],
                     ref(refs, "domain:" + spec[6]),
                     spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7])});
+        }
+        return rows;
+    }
+
+    /** 遗留缺陷行（结构同 {@link #defectRows}，由重置服务挂到 {@link #RELEASE2_CODE} 上）。 */
+    public static List<Object[]> legacyDefectRows(Map<String, Long> refs) {
+        List<Object[]> rows = new ArrayList<>(LEGACY_DEFECTS.length);
+        for (String[] spec : LEGACY_DEFECTS) {
+            rows.add(new Object[]{
+                    spec[0], spec[1], spec[2], spec[3], spec[4], spec[5],
+                    ref(refs, "domain:" + spec[6]),
+                    spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7])});
+        }
+        return rows;
+    }
+
+    /**
+     * 演示处置行：defectCode, measure, reason, closingCondition, dueDate, targetReleaseId
+     * （{@code dueDate} 已按「今天 ± offset」算成 {@link java.time.LocalDate}；{@code targetReleaseId}
+     * 由调用方解析成 id，空串表示没有目标版本）。
+     */
+    public static List<Object[]> dispositionRows(java.time.LocalDate today,
+                                                 Map<String, Long> releaseIds) {
+        List<Object[]> rows = new ArrayList<>(DISPOSITIONS.length);
+        for (Object[] spec : DISPOSITIONS) {
+            String targetCode = (String) spec[5];
+            rows.add(new Object[]{
+                    spec[0], spec[1], spec[2], spec[3],
+                    today.plusDays(((Number) spec[4]).longValue()),
+                    targetCode.isEmpty() ? null : releaseIds.get(targetCode)});
         }
         return rows;
     }

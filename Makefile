@@ -177,3 +177,8 @@ release-order-verify: ## 发布单据化门禁 S1–S8 共 32 条（类型/环�
 .PHONY: sprint-verify
 sprint-verify: ## 迭代增强门禁 S1–S7 共 38 条（迭代生命周期/需求挂载/燃尽图/资源日历/权限隔离/回归/迁移与计数；先 make platform-up && platform-seed && platform-demo-reset 且 flyway=30；--dry-run 免栈只打印清单，--static-only 校验脚本自身，--self-test 只跑变异自检）
 	@./scripts/sprint-verify.sh
+
+# ---- r55 测试遗留缺陷处置登记 (20261202-r55) ----
+.PHONY: legacy-defect-verify
+legacy-defect-verify: ## 测试遗留缺陷处置门禁 S1–S8 共 41 条（版本门/唯一在案/措施枚举/DEFER 目标/WAIVE 门槛/关闭联动/逾期与提醒幂等/隔离权限/负向自检与双口径清理；先 make platform-up && platform-seed && platform-demo-reset 且 flyway=32；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/legacy-defect-verify.sh

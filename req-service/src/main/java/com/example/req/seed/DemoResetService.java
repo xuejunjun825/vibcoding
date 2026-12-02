@@ -373,6 +373,9 @@ public class DemoResetService {
         counts.put("planCases", db.count(
                 "SELECT COUNT(*) FROM test_plan_case WHERE tenant_id = ?", tenantId));
         counts.put("defects", db.count("SELECT COUNT(*) FROM defect WHERE tenant_id = ?", tenantId));
+        // r55：处置单（半升级库要能跑：表不存在时按 0 计，而不是让整个重置失败）。
+        counts.put("dispositions", db.count(
+                "SELECT COUNT(*) FROM defect_disposition WHERE tenant_id = ?", tenantId));
         // r50：自定义字段定义与值。缺键 = 没接进重置，门禁按同名键断言会直接红。
         counts.put("customFieldDefs", db.count(
                 "SELECT COUNT(*) FROM custom_field_def WHERE tenant_id = ?", tenantId));
@@ -683,6 +686,16 @@ public class DemoResetService {
                 tenantId, DemoFixture.RELEASE_CODE, "演示版本 2026-11", refs.get("domain:ORD"), "PLAN",
                 Date.valueOf(today.minusDays(12)), Date.valueOf(today.plusDays(14)),
                 Date.valueOf(today.plusDays(14)), "STRICT", pm, pm);
+        // 1b) r55 已发布的历史版本：遗留缺陷的唯一合法载体（契约 §5 R1 只允许 PUBLISHED 版本）。
+        //     released_at 取「昨天」——演示里那条 WAIVE 处置的 due_date 也是昨天，于是它天然是逾期样本。
+        long publishedReleaseId = db.insert("INSERT INTO `release` (tenant_id, code, name, domain_id,"
+                        + " status, start_date, end_date, planned_release_date, released_at, gate_mode,"
+                        + " created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, DemoFixture.RELEASE2_CODE, DemoFixture.RELEASE2_NAME,
+                refs.get("domain:ORD"), "PUBLISHED",
+                Date.valueOf(today.minusDays(45)), Date.valueOf(today.minusDays(1)),
+                Date.valueOf(today.minusDays(1)), Timestamp.valueOf(LocalDateTime.now().minusDays(1)),
+                "NORMAL", pm, pm);
         db.insert("INSERT INTO milestone (tenant_id, release_id, name, planned_date, status,"
                         + " created_by, updated_by) VALUES (?,?,?,?,?,?,?)",
                 tenantId, releaseId, "演示提测里程碑", Date.valueOf(today.plusDays(10)), "PLANNED",
@@ -840,6 +853,34 @@ public class DemoResetService {
                     "CLOSED".equals(status) ? Timestamp.valueOf(LocalDateTime.now()) : null,
                     pm, pm);
         }
+
+        // 7b) r55 遗留缺陷：挂在已发布版本上，且都是 IN_PROGRESS（遗留缺陷列表的基线集）。
+        Map<String, Long> legacyDefectIds = new LinkedHashMap<>();
+        for (Object[] row : DemoFixture.legacyDefectRows(refs)) {
+            Long requirementId = requirementIds.get((String) row[1]);
+            long inserted = db.insert("INSERT INTO defect (tenant_id, code, requirement_id, release_id,"
+                            + " title, severity, priority, status, reporter_id, handler_id, domain_id,"
+                            + " vendor_id, closed_at, created_by, updated_by)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    tenantId, row[0], requirementId, publishedReleaseId, row[2], row[3], row[4],
+                    row[5], pm, row[7], row[6], refs.get("vendor:VEN-A"), null, pm, pm);
+            legacyDefectIds.put((String) row[0], inserted);
+        }
+
+        // 7c) r55 演示处置：1 条逾期 WAIVE（due=昨天）+ 1 条 DEFER 到 DEMO-REL-1；第 3 条缺陷故意不登记，
+        //     这样 summary 的 pending 才有值。targetReleaseId 用 version code 解析成 id，不写死数字。
+        Map<String, Long> releaseIds = new LinkedHashMap<>();
+        releaseIds.put(DemoFixture.RELEASE_CODE, releaseId);
+        releaseIds.put(DemoFixture.RELEASE2_CODE, publishedReleaseId);
+        for (Object[] row : DemoFixture.dispositionRows(today, releaseIds)) {
+            db.insert("INSERT INTO defect_disposition (tenant_id, defect_id, release_id, measure,"
+                            + " target_release_id, reason, closing_condition, due_date, status,"
+                            + " created_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    tenantId, legacyDefectIds.get((String) row[0]), publishedReleaseId, row[1], row[5],
+                    row[2], row[3], Date.valueOf((java.time.LocalDate) row[4]), "ACTIVE", pm);
+        }
+        log.info("demo-reset: 插入遗留缺陷 {} / 处置 {}", DemoFixture.LEGACY_DEFECT_COUNT,
+                DemoFixture.DISPOSITION_COUNT);
 
         // 8) 通知（恰好 4 条 = DemoFixture.NOTIFICATION_COUNT；修复前是 99+）
         for (Object[] row : DemoFixture.notificationRows(refs)) {
@@ -1124,6 +1165,7 @@ public class DemoResetService {
         expect(violations, "测试计划数", counts.get("testPlans"), DemoFixture.PLAN_COUNT);
         expect(violations, "计划用例数", counts.get("planCases"), DemoFixture.PLAN_CASE_COUNT);
         expect(violations, "缺陷数", counts.get("defects"), DemoFixture.DEFECT_COUNT);
+        expect(violations, "处置数", counts.get("dispositions"), DemoFixture.DISPOSITION_COUNT);
         expect(violations, "po1 可见需求", counts.get("po1Visible"), DemoFixture.PO1_VISIBLE);
         expect(violations, "vendor1（VEN-A）可见需求", counts.get("vendorAVisible"),
                 DemoFixture.VENDOR_A_VISIBLE);

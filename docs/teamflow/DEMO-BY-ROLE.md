@@ -532,3 +532,25 @@ bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
   3. 复制成自己的私有视图并「设为默认」→ 下次进入需求池即按该视图筛选；「导出 CSV」的行数与当前筛选一致（提示里会写明条数）。
 - 边界（服务端强制）：他人 PRIVATE 视图 404（连"是否存在"都不暴露）；共享视图非属主改/删 403 `NOT_VIEW_OWNER`；普通角色建共享 403 `SHARED_VIEW_REQUIRES_ADMIN`；`status=BOGUS` 400 且 `detail.field=status`（不会静默回空集）。
 - 门禁：`make pool-query-verify`（43 条，S1–S8）；截图 `docs/teamflow/demo-shots/r54-{1-multifilter,2-view-dropdown,3-applied-view}.png`。
+
+## 4.20 测试遗留缺陷处置（r55 新增）
+
+入口：`缺陷 → 遗留处置`（`/defects/legacy`），或缺陷详情页底部「遗留处置」卡片。
+权限：`defect.action.disposition`（ADMIN/PMO/QA 可用，DEV 受限，厂商禁用）。
+
+**演示脚本（3 步）**
+
+1. `make platform-demo-reset` → 打开「遗留处置」，KPI 显示 遗留总数 3 / 待登记 1 / 逾期 1 / 已豁免 1；列表里 `DEMO-D-04` = 豁免放行（逾期）、`DEMO-D-05` = 顺延版本 → DEMO-REL-1、`DEMO-D-06` = 未登记。
+2. 点 `DEMO-D-06` 行的「登记」→ 选措施（立即修复 / 顺延版本 / 豁免放行），填原因、关闭条件、期望关闭日期（豁免需原因 ≥10 字，P0/P1 不能豁免；顺延版本必须选一个「未发布的其它版本」）。
+3. 打开 `DEMO-D-04` 详情 → 处置卡片显示「豁免放行 · 在案 · 逾期」与关闭条件、处置历史；点「结案」→ 处置变 CLOSED 并写审计；缺陷本身走 `verify_pass` 关闭时，处置会**自动结案**（审计 `DEFECT_DISPOSITION_AUTO_CLOSED`）。
+
+**边界（服务端硬约束，现场可验）**
+
+- 只有 `PUBLISHED` 版本上的未关闭缺陷可登记：`PLAN` 版本 → 409 `RELEASE_NOT_PUBLISHED`；已关闭缺陷 → 409 `DEFECT_ALREADY_CLOSED`（更具体的理由先出）。
+- 一个缺陷同时只能有一条 ACTIVE 处置：重复登记 → 409 `DISPOSITION_EXISTS`；历史处置保留可查。
+- 豁免门槛：原因 <10 字 → 400 `WAIVE_REASON_TOO_SHORT`；缺关闭条件 → 400 `WAIVE_CLOSING_REQUIRED`；P0/P1 → 409 `WAIVE_FORBIDDEN_SEVERITY`。
+- 顺延版本：缺目标 / 同当前版本 / 目标已发布 → 400 `TARGET_RELEASE_INVALID`（detail.reason 区分）。
+- 逾期提醒：`POST /defects/legacy/reminder-scan`（ADMIN/PMO）或每日 09:30 定时任务；同一处置同日只发一条 `DEFECT_DISPOSITION_OVERDUE` 通知。
+
+**验证**：`make legacy-defect-verify`（41 条 S1–S8）。
+截图：`docs/teamflow/demo-shots/r55-{1-list,2-dialog,3-card}.png`。

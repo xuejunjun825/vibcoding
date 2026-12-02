@@ -17,6 +17,7 @@ import com.example.deliver.defect.DefectViews.DefectFilter;
 import com.example.deliver.defect.DefectViews.DefectView;
 import com.example.deliver.defect.DefectViews.HistoryView;
 import com.example.deliver.defect.DefectViews.TransitionCmd;
+import com.example.deliver.defect.disposition.DefectDispositionService;
 import com.example.deliver.reqread.ReleaseWindowReadModel;
 import com.example.deliver.reqread.ReqReadModel;
 import com.example.deliver.reqread.RequirementSnapshot;
@@ -63,6 +64,11 @@ public class DefectService {
     private final NotificationWriter notifications;
     private final ScopedJdbc jdbc;
     private final PermissionService permissions;
+    /**
+     * 遗留缺陷处置（R5 联动）。方向是「缺陷 → 处置」单向依赖：本类关闭缺陷时把在案处置一起收掉，
+     * 处置服务不认识 {@code DefectService}（它只读 {@code DefectRepository}），因此没有循环依赖。
+     */
+    private final DefectDispositionService dispositions;
 
     public DefectService(DefectRepository defects,
                          DefectHistoryRepository history,
@@ -72,7 +78,8 @@ public class DefectService {
                          AuditService audit,
                          NotificationWriter notifications,
                          ScopedJdbc jdbc,
-                         PermissionService permissions) {
+                         PermissionService permissions,
+                         DefectDispositionService dispositions) {
         this.defects = defects;
         this.history = history;
         this.readModel = readModel;
@@ -82,6 +89,7 @@ public class DefectService {
         this.notifications = notifications;
         this.jdbc = jdbc;
         this.permissions = permissions;
+        this.dispositions = dispositions;
     }
 
     @Transactional
@@ -227,6 +235,12 @@ public class DefectService {
         }
         defects.save(entity);
         record(entity, action, from, target, scope.userId(), cmd.comment());
+        if ("CLOSED".equals(target)) {
+            // R5：缺陷关闭（close / close_duplicate / verify_pass 都收敛到 CLOSED）时，
+            // 在案处置必须一起关闭——否则「已关缺陷还挂着一条逾期处置」会永久污染逾期列表，
+            // 而提醒每天都会把这些幽灵行再发一遍。与缺陷关闭同事务：要么都关，要么都不关。
+            dispositions.autoCloseForDefect(scope.tenantId(), entity.getId(), scope.userId(), action);
+        }
         return view(entity, true);
     }
 

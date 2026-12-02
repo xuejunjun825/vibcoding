@@ -20,7 +20,7 @@
 #   S7 审计与默认（4）四条 POOL_VIEW_* 审计各 1 条、detail 含 viewId/name/scope、
 #                   两用户 is_default 各 1、清空默认 200 且库 0；
 #   S8 自检（6）     teardown 后按 id/tag 双口径残留 0、§7 演示视图 2 张、
-#                   动作 req.action.pool_view_manage 11 角色 ALLOW、计数 92/197/2167/1012+Flyway 31、
+#                   动作 req.action.pool_view_manage 11 角色 ALLOW、计数 93/198/2178/1023+Flyway 32、
 #                   负向自检全部能红。
 #
 # 用法：
@@ -112,7 +112,7 @@ PQ_MANIFEST=(
     "S8-2|teardown 后按 tag 残留 0"
     "S8-3|§7 演示视图 2 张（我的待评审 / Q4 高风险需求）"
     "S8-4|动作 req.action.pool_view_manage 存在且 11 角色 ALLOW"
-    "S8-5|计数口径 92/197/2167/1012 + Flyway 31"
+    "S8-5|计数口径 93/198/2178/1023 + Flyway 32"
     "S8-6|负向自检 ≥2 条且全部能被识别为失败"
 )
 pq_manifest_parse <<<"$(printf '%s\n' "${PQ_MANIFEST[@]}")"
@@ -678,7 +678,7 @@ if [[ "$c_actions" == "$PQ_EXPECT_ACTIONS" && "$c_minrole" == "$PQ_EXPECT_PER_RO
     && "$c_grants" == "$PQ_EXPECT_GRANTS" && "$c_cells" == "$PQ_EXPECT_ACTION_CELLS" \
     && "$c_fly" == "$PQ_EXPECT_FLYWAY" && "$c_pages" == "$PQ_EXPECT_PAGES" ]]; then n=1; else n=0; fi
 pq_ck S8-5 "$n" "动作=${c_actions} 每角色=${c_minrole} 授权=${c_grants} ACTION格=${c_cells} 页=${c_pages} 功能码行=${c_funcs} Flyway=${c_fly}" \
-    "92/197/2167/1012/41/31"
+    "93/198/2178/1023/41/32"
 
 pq_self_test
 [[ "${PQ_SELFTEST_DETECTED:-0}" -ge 2 && "${PQ_SELFTEST_DETECTED:-0}" == "${PQ_SELFTEST_TOTAL:-0}" ]] && n=1 || n=0
