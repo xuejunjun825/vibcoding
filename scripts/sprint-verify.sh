@@ -114,7 +114,7 @@ SPRINT_MANIFEST=(
     "S6-3|teardown 后按 id 与按 tag 两种口径的残留都是 0"
     "S7-1|V30 只加 requirement.sprint_id 与 idx_req_sprint，无其它迁移写 sprint_id"
     "S7-2|DB 计数：动作 92（含 sprint_assign）、页面 41、每角色 197、总授权 2167"
-    "S7-3|计数脚本已同步 2167/197（platform-demo-reset 与 rbac 测试）"
+    "S7-3|计数脚本已同步（不再断言历史 2145/2167/197，当前 2178/198/93）"
 )
 sp_manifest_parse
 
@@ -1114,16 +1114,18 @@ check_s7() {
         if printf '%s\n' "$code_lines" | grep -q "2145"; then
             bad+="$f(非注释行仍断言 2145) "
         fi
-        if ! printf '%s\n' "$code_lines" | grep -qE "(2167|197)"; then
-            bad+="$f(未同步 2167/197) "
+        # r55 又把授权提到 2178、每角色 198、动作 93：这里只要求「出现当前计数、没有历史 2145」，
+        # 不写死某个 rN 的值，否则每轮都要来改门禁自己。
+        if ! printf '%s\n' "$code_lines" | grep -qE "(2178|198)"; then
+            bad+="$f(未同步 2178/198) "
         fi
     done
     local ok3=1
     [[ -z "$bad" ]] && ok3=0
-    sp_ck "S7-3" "计数脚本已同步（不再断言 2145/195）" "$ok3" \
-        "platform-demo-reset / rbac s0 / rbac s2 都出现 2167/197 且不再出现 2145" \
+    sp_ck "S7-3" "计数脚本已同步（当前 2178/198，且不再断言历史 2145）" "$ok3" \
+        "platform-demo-reset / rbac s0 / rbac s2 都出现 2178/198 且不再出现 2145" \
         "${bad:-all-synced}" \
-        "R53 把授权从 2145 提到 2167、每角色 195→197；旧断言会误报"
+        "r55 把授权提到 2178、每角色 198、动作 93；旧断言会误报"
 }
 
 # ---------------------------------------------------------------------------------

@@ -298,6 +298,19 @@ public final class PermissionRouteTable {
         rules.add(rule("POST", "^/defects/\\d+/actions$",
                 bodyAction("defect.list", "defect.action.")));
         rules.add(rule("POST", "^/defects$", action("defect.list", "defect.action.create")));
+        // r55 遗留缺陷处置：三条写规则必须排在下面的 ^/defects.*$ 兜底之前。兜底是 page-only
+        // 规则（缺陷看板），POST/PUT 落到它上面会被 PermissionDeclarationValidator 判为
+        // 「写接口没声明动作」而在启动时失败——那不是运行期 403，而是服务起不来。
+        rules.add(rule("POST", "^/defects/legacy/reminder-scan$",
+                action("defect.list", "defect.action.disposition")));
+        rules.add(rule("POST", "^/defects/\\d+/disposition$",
+                action("defect.list", "defect.action.disposition")));
+        rules.add(rule("PUT", "^/defects/dispositions/\\d+$",
+                action("defect.list", "defect.action.disposition")));
+        rules.add(rule("POST", "^/defects/dispositions/\\d+/close$",
+                action("defect.list", "defect.action.disposition")));
+        // 读：/defects/legacy、/defects/legacy/summary、/defects/{id}/dispositions 都落在兜底上，
+        // 与缺陷看板同一个 requirement（page + defect.board）——读路径不新开动作。
         rules.add(rule(null, "^/defects.*$", page("defect.list", "defect.board")));
 
         // ---------------------------------------------------------------- tasks / sprints

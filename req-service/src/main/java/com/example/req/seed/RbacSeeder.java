@@ -122,7 +122,11 @@ public class RbacSeeder {
      * 收口（见 {@code RequirementSprintService}）。</p>
      */
     private static final Map<String, Set<String>> ACTION_RESTRICT_OVERRIDES = Map.of(
-            "DEV", Set.of("req.action.sprint_assign"));
+            // r55 遗留缺陷处置：契约 §5 R8 要的是「DEV 能处置、但只能处置自己名下缺陷」。
+            // 职能码 defect:handle 对 DEV 是 ALLOW（研发本来就要处理缺陷），若直接推导，
+            // 一个研发就能改别人（甚至别的组）的处置单；RESTRICTED 表达「通过但收窄」，
+            // 路由层照常放行，服务层再按 defect.handler_id 收口（同 req.action.sprint_assign 的手法）。
+            "DEV", Set.of("req.action.sprint_assign", "defect.action.disposition"));
 
     private static final Map<String, Set<String>> ACTION_DENY_OVERRIDES = Map.of(
             // r47 重复合并：req:review 的 ALLOW 集是 PLATFORM_ADMIN / PMO / PRODUCT /
@@ -148,7 +152,11 @@ public class RbacSeeder {
                     "sprint.action.create", "sprint.action.close",
                     "test.action.case_edit",
                     "req.action.change_request", "req.action.change_apply",
-                    "project.action.manage", "customfield.action.manage"));
+                    "project.action.manage", "customfield.action.manage",
+                    // r55：厂商 PM 在缺陷上只有「报缺陷」的职责（defect:report），
+                    // defect:handle 给它是为了看板。遗留缺陷处置单会写截止日与豁免结论，
+                    // 属于发布方的内部决定，所以显式 DENY，而不是靠 RESTRICTED 收窄。
+                    "defect.action.disposition"));
 
     private final SysDb db;
 

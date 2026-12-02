@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESIGN-LEGACY-DEFECT</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#测试遗留缺陷处置登记r55契约与验收"
+id="toc-测试遗留缺陷处置登记r55契约与验收">测试遗留缺陷处置登记（r55）：契约与验收</a>
+<ul>
+<li><a href="#1-一句话目标" id="toc-1-一句话目标">1. 一句话目标</a></li>
+<li><a href="#2-现状取证" id="toc-2-现状取证">2. 现状取证</a></li>
+<li><a href="#3-数据模型迁移-v32" id="toc-3-数据模型迁移-v32">3.
+数据模型（迁移 V32）</a></li>
+<li><a href="#4-接口" id="toc-4-接口">4. 接口</a></li>
+<li><a href="#5-规则服务端强制" id="toc-5-规则服务端强制">5.
+规则（服务端强制）</a></li>
+<li><a href="#6-权限与计数" id="toc-6-权限与计数">6. 权限与计数</a></li>
+<li><a href="#7-演示数据make-platform-demo-reset-后"
+id="toc-7-演示数据make-platform-demo-reset-后">7.
+演示数据（<code>make platform-demo-reset</code> 后）</a></li>
+<li><a href="#8-验收可执行make-legacy-defect-verify"
+id="toc-8-验收可执行make-legacy-defect-verify">8.
+验收（可执行，<code>make legacy-defect-verify</code>）</a></li>
+<li><a href="#9-明确不做" id="toc-9-明确不做">9. 明确不做</a></li>
+<li><a href="#10-实施切分" id="toc-10-实施切分">10. 实施切分</a></li>
+<li><a href="#11-契约裁决与落地偏差lead2026-12-02"
+id="toc-11-契约裁决与落地偏差lead2026-12-02">11.
+契约裁决与落地偏差（Lead，2026-12-02）</a></li>
+</ul></li>
+</ul></div>
+<h1
+id="测试遗留缺陷处置登记r55契约与验收">测试遗留缺陷处置登记（r55）：契约与验收</h1>
+<blockquote>
+<p>基线：<code>main = c277249</code>（r54 合回后）、Flyway 最高 31、页
+41 / 功能码 64 / 动作 92 / 每角色 197 / 授权 2167。
+业务来源：<code>GAP-ANALYSIS-zhongchuan.md</code> 测试
+§4「遗留缺陷处置措施」— P1 最后一项。</p>
+</blockquote>
+<h2 id="1-一句话目标">1. 一句话目标</h2>
+<p>把「版本发出去时还没关的缺陷」变成<strong>有归属、有期限、有结案条件</strong>的登记项：每条遗留缺陷必须选一种处置措施（立刻修复
+/ 顺延到某版本 /
+豁免放行），写清原因与关闭条件，到期未关自动进提醒并在列表标逾期。</p>
+<h2 id="2-现状取证">2. 现状取证</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>缺陷状态机</td>
+<td><code>NEW → IN_PROGRESS → PENDING_VERIFY → CLOSED</code>，可
+<code>reopen</code></td>
+<td><code>platform-contract/.../StateTables.java:91-98</code></td>
+</tr>
+<tr>
+<td>缺陷与版本</td>
+<td>有 <code>defect.release_id</code>（生产缺陷强制要求版本）</td>
+<td><code>deliver-service/.../defect/DefectService.java:101-120</code></td>
+</tr>
+<tr>
+<td>版本状态</td>
+<td><code>PLAN / LOCKED / PUBLISHED</code>（发布后不可改成员）</td>
+<td><code>req-service/.../release/ReleaseService.java:59-64</code></td>
+</tr>
+<tr>
+<td>遗留处置</td>
+<td><strong>零实现</strong>（全仓
+<code>grep -rniE "legacyDefect|遗留缺陷|处置措施"</code> 无命中）</td>
+<td>本轮新建</td>
+</tr>
+<tr>
+<td>通知</td>
+<td><code>NotificationWriter.send(userId,type,title,content,bizType,bizId)</code>
+可复用</td>
+<td><code>RequirementFollowService.java:114-126</code></td>
+</tr>
+<tr>
+<td>动作码</td>
+<td><code>defect.action.{create,assign,handle,resolve,verify,reopen,close}</code></td>
+<td><code>ActionRegistry.java:167-173</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-数据模型迁移-v32">3. 数据模型（迁移 V32）</h2>
+<h3 id="31-defect_disposition">3.1 <code>defect_disposition</code></h3>
+<table>
+<thead>
+<tr>
+<th>列</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>BIGINT UNSIGNED PK</td>
+<td></td>
+</tr>
+<tr>
+<td><code>tenant_id</code> / <code>defect_id</code> /
+<code>release_id</code></td>
+<td>BIGINT</td>
+<td>缺陷所在版本（登记时从 defect 复制，之后不随缺陷改）</td>
+</tr>
+<tr>
+<td><code>measure</code></td>
+<td>VARCHAR(16)</td>
+<td><code>FIX_NOW</code> / <code>DEFER_TO_RELEASE</code> /
+<code>WAIVE</code></td>
+</tr>
+<tr>
+<td><code>target_release_id</code></td>
+<td>BIGINT NULL</td>
+<td>仅 <code>DEFER_TO_RELEASE</code> 必填</td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>VARCHAR(500)</td>
+<td>必填；<code>WAIVE</code> ≥10 字</td>
+</tr>
+<tr>
+<td><code>closing_condition</code></td>
+<td>VARCHAR(300)</td>
+<td>必填：什么条件满足就能关</td>
+</tr>
+<tr>
+<td><code>due_date</code></td>
+<td>DATE</td>
+<td>必填：期望关闭日期</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>VARCHAR(16)</td>
+<td><code>ACTIVE</code> / <code>CLOSED</code> /
+<code>SUPERSEDED</code></td>
+</tr>
+<tr>
+<td><code>active_key</code></td>
+<td>TINYINT NULL 生成列</td>
+<td><code>IF(status='ACTIVE', 1, NULL)</code>，配
+<code>uk_disp_active (tenant_id, defect_id, active_key)</code>
+保证「一缺陷一在案处置」</td>
+</tr>
+<tr>
+<td><code>created_by</code> / <code>closed_by</code></td>
+<td>BIGINT</td>
+<td></td>
+</tr>
+<tr>
+<td><code>created_at</code> / <code>updated_at</code> /
+<code>closed_at</code></td>
+<td>DATETIME(3)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>INT</td>
+<td>乐观锁</td>
+</tr>
+</tbody>
+</table>
+<p>索引：<code>uk_disp_active</code>、<code>idx_disp_release (tenant_id, release_id, status)</code>、<code>idx_disp_due (tenant_id, status, due_date)</code>。无
+FK。</p>
+<h2 id="4-接口">4. 接口</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/defects/legacy?releaseId=&amp;measure=&amp;status=&amp;overdue=true</code></td>
+<td>遗留缺陷列表（缺陷 + 当前处置；未登记的
+<code>disposition: null</code>）</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/defects/legacy/summary?releaseId=</code></td>
+<td>汇总：<code>total/pending/fixNow/defer/waive/overdue</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/defects/{id}/disposition</code></td>
+<td>登记处置（body：<code>measure, reason, closingCondition, dueDate, targetReleaseId?</code>）201</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td><code>/defects/dispositions/{id}</code></td>
+<td>修改（仅 <code>ACTIVE</code>；<code>measure</code>
+变更按新规则重校）200</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/defects/dispositions/{id}/close</code></td>
+<td>人工结案（body <code>note</code> 可选）200</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/defects/{id}/dispositions</code></td>
+<td>该缺陷的处置历史（含已
+<code>SUPERSEDED</code>/<code>CLOSED</code>）</td>
+</tr>
+</tbody>
+</table>
+<p>列表与汇总字段：<code>defect{id,code,title,severity,priority,status,handlerId,foundAt,releaseId}</code>
++
+<code>disposition{id,measure,reason,closingCondition,dueDate,targetReleaseId,targetReleaseCode,status,overdue,createdAt}</code>。</p>
+<h2 id="5-规则服务端强制">5. 规则（服务端强制）</h2>
+<ul>
+<li><strong>R1
+版本门</strong>：只能对<strong>已发布版本</strong>（<code>release.status = PUBLISHED</code>）里的<strong>未关闭</strong>缺陷登记；否则
+409
+<code>RELEASE_NOT_PUBLISHED</code>（<code>detail.releaseStatus</code>）/
+409 <code>DEFECT_ALREADY_CLOSED</code>。</li>
+<li><strong>R2 唯一在案</strong>：同一缺陷同时只能有一条
+<code>ACTIVE</code>；重复登记 409
+<code>DISPOSITION_EXISTS</code>（<code>detail.dispositionId</code>），需先结案或改处置。</li>
+<li><strong>R3 措施枚举与目标版本</strong>：<code>measure</code> 非法
+400
+<code>VALIDATION_FAILED</code>（<code>detail.allowed</code>）；<code>DEFER_TO_RELEASE</code>
+必须给 <code>targetReleaseId</code> 且该版本未发布且 ≠ 当前版本（400
+<code>TARGET_RELEASE_INVALID</code>）。</li>
+<li><strong>R4 豁免门槛</strong>：<code>WAIVE</code> 的
+<code>reason</code> ≥10 字、<code>closingCondition</code>
+必填；<strong>P0/P1 不允许豁免</strong>（409
+<code>WAIVE_FORBIDDEN_SEVERITY</code>，<code>detail.severity</code>）。</li>
+<li><strong>R5 缺陷关闭联动</strong>：缺陷被
+<code>close</code>/<code>verify_pass</code> 关闭时，其
+<code>ACTIVE</code> 处置自动 <code>CLOSED</code>，审计
+<code>DEFECT_DISPOSITION_AUTO_CLOSED</code>。</li>
+<li><strong>R6 逾期与提醒</strong>：<code>dueDate &lt; 今天</code> 且
+<code>status=ACTIVE</code> → <code>overdue=true</code>；每日
+09:30（与既有定时任务同批）扫一次，给 <code>handler_id</code>（空则
+<code>reporter_id</code>）发 <code>DEFECT_DISPOSITION_OVERDUE</code>
+通知，同一天同处置只发一次。</li>
+<li><strong>R7
+审计</strong>：<code>DEFECT_DISPOSITION_CREATE/UPDATE/CLOSE/AUTO_CLOSED</code>
+四类，均落 <code>audit_log</code>（bizType
+<code>DEFECT_DISPOSITION</code>）。</li>
+<li><strong>R8 隔离与权限</strong>：写用
+<code>defect.action.disposition</code>（=新动作）；读用
+<code>defect:report</code>；厂商账号只见本厂商缺陷；域/项目隔离沿用
+<code>ScopedJdbc</code>/<code>ScopeSql</code>
+既有单点（<code>/*scope:d*/</code>）。</li>
+</ul>
+<h2 id="6-权限与计数">6. 权限与计数</h2>
+<ul>
+<li>新增动作
+<strong><code>defect.action.disposition</code></strong>（menu
+<code>defect.list</code>，功能码
+<code>defect:handle</code>），PLATFORM_ADMIN/PMO/QA ALLOW，DEV
+RESTRICTED，其余 DENY。</li>
+<li>计数（预期）：页 41（不变）/ 功能码 64（不变）/ 动作
+<strong>93</strong> / 每角色 <strong>198</strong> / 授权
+<strong>2178</strong> / ACTION 格 <strong>1023</strong> / Flyway
+<strong>32</strong>。以实测为准，若不同须同步全部脚本常量。</li>
+</ul>
+<h2 id="7-演示数据make-platform-demo-reset-后">7.
+演示数据（<code>make platform-demo-reset</code> 后）</h2>
+<ul>
+<li>新增已发布版本 <code>DEMO-REL-2</code>「演示版本
+2026-11（已发布）」（<code>status=PUBLISHED</code>、<code>released_at</code>
+= 昨天、域 ORD、<code>gate_mode=NORMAL</code>）。</li>
+<li>三个遗留缺陷（均挂
+<code>DEMO-REL-2</code>、<code>status=IN_PROGRESS</code>）：
+<ul>
+<li><code>DEMO-D-1</code>（P2）→ 处置
+<code>WAIVE</code>，<code>due_date</code> 昨天 →
+<strong>逾期</strong>样本；</li>
+<li><code>DEMO-D-2</code>（P2）→ 处置
+<code>DEFER_TO_RELEASE</code>，目标 <code>DEMO-REL-1</code>；</li>
+<li><code>DEMO-D-3</code>（P3）→
+<strong>未登记</strong>，用来演示「待登记」。</li>
+</ul></li>
+<li>汇总应得：<code>total=3 / pending=1 / defer=1 / waive=1 / overdue=1</code>。</li>
+<li><strong>注意</strong>：这会把演示的「版本 1」变成「版本 2」、「缺陷
+3」变成「缺陷 6」，<code>DemoResetService</code> 的不变量与
+<code>platform-demo-reset.sh</code>
+的计数断言必须同步（这是本轮已知的连锁改动）。</li>
+</ul>
+<h2 id="8-验收可执行make-legacy-defect-verify">8.
+验收（可执行，<code>make legacy-defect-verify</code>）</h2>
+<ul>
+<li>S1 登记正向：已发布版本 + OPEN 缺陷 → 201；再登记同缺陷 → 409
+<code>DISPOSITION_EXISTS</code>。</li>
+<li>S2 版本门/关闭门：PLAN 版本缺陷 → 409
+<code>RELEASE_NOT_PUBLISHED</code>；已 CLOSED 缺陷 → 409
+<code>DEFECT_ALREADY_CLOSED</code>。</li>
+<li>S3 措施校验：非法 measure → 400 +
+<code>detail.allowed</code>；<code>DEFER</code> 缺目标版本 → 400
+<code>TARGET_RELEASE_INVALID</code>；目标版本已发布 → 400。</li>
+<li>S4 豁免门槛：<code>WAIVE</code> 原因 5 字 → 400；P0/P1
+<code>WAIVE</code> → 409 <code>WAIVE_FORBIDDEN_SEVERITY</code>。</li>
+<li>S5 关闭联动：<code>close</code> 缺陷 → 处置 <code>CLOSED</code> +
+审计 <code>DEFECT_DISPOSITION_AUTO_CLOSED</code>；再登记 → 409。</li>
+<li>S6 逾期与提醒：<code>due_date</code> 昨天 → 列表
+<code>overdue=true</code>、summary
+<code>overdue=1</code>；<code>reminder-scan</code> 后通知数
++1，重复扫不重复发。</li>
+<li>S7 隔离与权限：vendor1 只见本厂商遗留缺陷；dev1 登记 → 403；qa1 登记
+→ 201。</li>
+<li>S8 自检与清理：断言数 ≥30、teardown 双口径残留
+0、<code>--static-only</code> 静态清单通过。</li>
+<li>既有 21 套门禁不回归（platform 208 / negative 132 / access 219 /
+rbac 113 / collab 257 / pdr 66 / pool 33 / pool-query 43 / baseline 34 /
+project 36 / retro 48 / custom-field 46 / release-flow 44 /
+release-order 32 / change 46 / gate-order 21 / editability 30 /
+automation 40 / sprint 38 / lint 25 / demo-reset 80+）。</li>
+</ul>
+<h2 id="9-明确不做">9. 明确不做</h2>
+<ul>
+<li>不做「自动延期」或「按缺陷严重度自动定
+due」；不把豁免做成审批单（一期用动作码 +
+审计；需要审批时另立需求）。</li>
+<li>不改缺陷状态机（<code>DEFECT</code>
+五态不变）；遗留处置是缺陷的<strong>附属记录</strong>，不是新单据。</li>
+<li>不做批量导入/导出遗留台账（列表导出可复用缺陷导出）。</li>
+</ul>
+<h2 id="10-实施切分">10. 实施切分</h2>
+<ul>
+<li><strong>A
+后端</strong>（<code>be-legacy</code>）：V32、<code>deliver-service/.../defect/disposition/*</code>、接口、R1–R8、提醒任务、单测。</li>
+<li><strong>B
+门禁</strong>（<code>qa-legacy</code>）：<code>scripts/legacy-defect-verify.sh</code>
++ <code>_lib.sh</code> + <code>Makefile</code> 目标。</li>
+<li><strong>C
+前端</strong>（<code>fe-legacy</code>）：缺陷列表「遗留处置」页签、缺陷详情处置卡片（登记/改/结案）、汇总
+KPI。</li>
+<li><strong>D Lead
+集成</strong>：计数同步、既有门禁复跑、截图、文档、提交与合回。</li>
+</ul>
+<h2 id="11-契约裁决与落地偏差lead2026-12-02">11.
+契约裁决与落地偏差（Lead，2026-12-02）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>缺口</th>
+<th>裁决</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>提醒扫描入口未定</td>
+<td><strong><code>POST /defects/legacy/reminder-scan</code></strong>（PLATFORM_ADMIN/PMO，返回
+<code>{scanned,reminded}</code>），与每日 09:30 定时任务共用同一 Service
+方法</td>
+<td>与 r51 复盘的 <code>reminder-scan</code> 风格一致；不用
+<code>/internal/</code>，因为门禁与演示都要能直接调</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>列表是否含已关闭</td>
+<td>默认<strong>只返回未关闭</strong>，<code>includeClosed=true</code>
+才含已关闭；<code>disposition:null</code> = 未登记</td>
+<td>遗留列表的用途是催结案，关闭项默认是噪音</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>演示缺陷码撞码</td>
+<td>改用 <strong><code>DEMO-D-04/05/06</code></strong>（现有 Fixture
+已占 <code>DEMO-D-01..03</code>）</td>
+<td><code>uk_defect_code</code> 会直接插入失败</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>WAIVE 两个 400 无码</td>
+<td><code>WAIVE_REASON_TOO_SHORT</code> /
+<code>WAIVE_CLOSING_REQUIRED</code></td>
+<td>前端要按码给提示</td>
+</tr>
+<tr>
+<td>G5</td>
+<td>PUT 非 ACTIVE</td>
+<td>409 <code>DISPOSITION_NOT_ACTIVE</code></td>
+<td>与「在案才能改」一致</td>
+</tr>
+<tr>
+<td>G6</td>
+<td>已关闭缺陷再登记</td>
+<td>优先 <code>DEFECT_ALREADY_CLOSED</code></td>
+<td>比 <code>DISPOSITION_EXISTS</code> 更具体，便于用户理解</td>
+</tr>
+<tr>
+<td>G7</td>
+<td>只有一个人 PUBLISHED 版本</td>
+<td>门禁<strong>自建</strong>第二个 PUBLISHED 版本夹具（SQL 建 + 带 tag
+清理）；R3 必须真判 <code>release.status='PUBLISHED'</code> 而非只看
+id</td>
+<td>否则「目标等于当前版本」和「目标已发布」两条验不出区别</td>
+</tr>
+<tr>
+<td>G8</td>
+<td>summary 语义</td>
+<td><code>{total,pending,fixNow,defer,waive,overdue}</code>；<code>total</code>
+含未登记，<code>pending</code> = 未登记数</td>
+<td>§7 的 3/1/1/1/1 需要这个口径</td>
+</tr>
+<tr>
+<td>G9</td>
+<td>计数断言归口</td>
+<td><code>legacy-defect-verify</code> 不做源码/DB 计数断言，计数由
+<code>platform-verify</code> + <code>rbac-verify</code> 统一核</td>
+<td>后端未就绪时 <code>--static-only</code> 仍应可用</td>
+</tr>
+<tr>
+<td>G10</td>
+<td>厂商隔离口径</td>
+<td>遗留列表按 <code>defect.vendor_id</code> 判（不叠 release
+的派生厂商），否则 vendor1 会因版本不可见而得 0 行</td>
+<td>缺陷本身就是厂商维度的行</td>
+</tr>
+</tbody>
+</table>
+<p>集成时同步的常量（Lead
+负责）：<code>scripts/platform-demo-reset.sh</code> 的 缺陷 3→6、版本
+1→2、<code>vendorAVisible</code>/<code>vendor1</code> 可见 3、以及
+<code>DemoFixture</code>/<code>DemoResetService</code>
+的不变量；<code>scripts/tests/legacy/_lib.sh</code>
+的演示常量与扫描候选收敛为上面那一条。</p>
+</div></body></html>

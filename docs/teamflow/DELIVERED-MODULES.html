@@ -97,6 +97,8 @@ id="toc-23-发布单据化用户测试申请--发版申请r52">23.
 <li><a href="#25-需求池多字段组合查询--可保存视图r54"
 id="toc-25-需求池多字段组合查询--可保存视图r54">25. 需求池多字段组合查询
 + 可保存视图（r54）</a></li>
+<li><a href="#26-测试遗留缺陷处置r55"
+id="toc-26-测试遗留缺陷处置r55">26. 测试遗留缺陷处置（r55）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1449,5 +1451,27 @@ ALLOW，PRODUCT 需显式覆盖）；视图私有/共享隔离在服务层。</l
 自检）；既有 19 套保持全绿；单测 736。</li>
 <li>执行方式：离线 Agent Teams（TeamFlow 宿主 <code>subagents</code>
 注册表为空）。</li>
+</ul>
+<h2 id="26-测试遗留缺陷处置r55">26. 测试遗留缺陷处置（r55）</h2>
+<ul>
+<li><strong>迁移</strong>：<code>V32__defect_disposition.sql</code>（<code>defect_disposition</code>
+表 + 3 索引 + 生成列 <code>active_key</code> 保「一缺陷一在案」；无
+FK，两段 information_schema 守卫）。</li>
+<li><strong>接口</strong>：<code>GET /defects/legacy?releaseId=&amp;includeClosed=&amp;status=&amp;measure=&amp;overdue=</code>（裸数组）、<code>GET /defects/legacy/summary</code>、<code>POST /defects/{id}/disposition</code>、<code>PUT /defects/dispositions/{id}</code>、<code>POST /defects/dispositions/{id}/close</code>、<code>GET /defects/{id}/dispositions</code>、<code>POST /defects/legacy/reminder-scan</code>。</li>
+<li><strong>规则</strong>：R1 只允许 PUBLISHED 版本的未关闭缺陷；R2
+一缺陷一 ACTIVE 处置；R3 三种措施与目标版本校验；R4 豁免原因 ≥10
+字、P0/P1 禁豁免；R5 缺陷落 CLOSED 时自动结案处置；R6
+逾期判定（<code>due_date &lt; 今天</code>）与每日 09:30
+提醒（同日同处置只发一条）；R7 四类审计；R8
+隔离与权限（厂商只见本厂商缺陷）。</li>
+<li><strong>计数</strong>：页 41 / 功能码 64 / 动作 <strong>93</strong>
+/ 每角色 <strong>198</strong> / 授权 <strong>2178</strong> / ACTION 格
+<strong>1023</strong> / Flyway <strong>32</strong>。</li>
+<li><strong>门禁</strong>：新增 <code>make legacy-defect-verify</code>
+<strong>41 条</strong>（S1–S8），既有 20 套保持全绿；单测 deliver
+<strong>131</strong>（+40）、req <strong>736</strong>。</li>
+<li><strong>执行方式</strong>：TeamFlow
+宿主仍不可用（子代理注册表为空），本轮由 Agent Teams 离线执行，Lead
+复验与提交。</li>
 </ul>
 </div></body></html>

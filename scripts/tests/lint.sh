@@ -230,6 +230,11 @@ platform_routes_preserve_demo() {
 #   requirement/RequirementFollowQuery.java   r47「我也需要」：ScopedJdbc 只有读入口，而跟单必须
 #                                            `INSERT ... ON DUPLICATE KEY` 幂等写 + `DELETE` 取消 + 合并时
 #                                            「迁跟单」与需求关闭在同一事务；所有语句显式带 tenant_id。
+#   defect/disposition/DefectDispositionService.java  r55 遗留缺陷处置：只有两处直连——(a) 定时任务
+#       跨租户遍历 `SELECT DISTINCT tenant_id FROM defect_disposition`（按定义没有可见域，DataScope.system
+#       逐租户切上下文）；(b) 逾期通知的「当日已发过」幂等查询（按 notification 的 type/biz_id/created_at
+#       判重，isolation 由显式 tenant_id 绑定）。两者都不是「按可见域取业务行」，用 ScopedJdbc 会套成 1=0；
+#       边界由 legacy-defect-verify S6-4/S6-5/S7 守。
 #   requirement/RequirementMergeService.java  r47 合并重复需求：必须在同一事务里「锁源与目标行 →
 #                                            校验六条前置（终态/已合并/环/父子）→ 关源 + 迁跟单 + reparent
 #                                            子需求 + 写审计」，ScopedJdbc 无写入口；语句同样显式 tenant_id。
@@ -237,7 +242,7 @@ scoped_jdbc_single_source() {
     # r39：automation/ 整体登记。理由（TECHNICAL §12.4）：outbox/run/tag 需要在同一事务里读改写 +
     # 用唯一键抢占，而 ScopedJdbc 只有读入口；worker 与定时任务按 tenant 遍历，请求里没有
     # TenantContext，所以必须直连，且每条语句都显式绑定 tenant_id = ?。这批直连正是 L21 要盯的对象。
-    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java|customfield/CustomFieldDefRepository\.java|customfield/CustomFieldBizGuardImpl\.java'
+    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java|customfield/CustomFieldDefRepository\.java|customfield/CustomFieldBizGuardImpl\.java|defect/disposition/DefectDispositionService\.java'
     local hits
     hits="$(grep -rl 'JdbcTemplate' "$ROOT/req-service/src/main/java" "$ROOT/deliver-service/src/main/java" 2>/dev/null \
         | grep -v '/seed/' | grep -Ev "$allow_re" || true)"

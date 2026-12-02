@@ -28,6 +28,21 @@ const deliverRoutes: RouteRecordRaw[] = [
     meta: { title: '质量看板', navKey: 'defect-board', functionCode: 'defect:board' },
   },
   {
+    // R55 遗留处置：缺陷域下的第二个视图，不是侧栏项；页面码沿用 defect.list，
+    // 路由名与列表页不同 → 必须显式声明 pageCode，否则准入守卫取不到页面码。
+    // 故意不挂 functionCode：读权限 defect:report 由接口逐请求校验，入口处只做
+    // 登录+页面码准入，缺读权限时页面内降级为「没有读取权限」空态而不是整页 403。
+    path: '/defects/legacy',
+    name: 'defect-legacy',
+    component: () => import('@/views/deliver/LegacyDefectView.vue'),
+    meta: {
+      title: '遗留处置',
+      navKey: 'defects',
+      parentPath: '/defects',
+      pageCode: 'defect.list',
+    },
+  },
+  {
     path: '/defects/:id(\\d+)',
     name: 'defect-detail',
     component: () => import('@/views/deliver/DefectDetailView.vue'),

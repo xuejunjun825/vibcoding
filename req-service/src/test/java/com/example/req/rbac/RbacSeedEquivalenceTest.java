@@ -75,7 +75,7 @@ class RbacSeedEquivalenceTest {
      * that notices before the seeded rows do.
      */
     @Test
-    void vendorPmCarriesSixteenRealActionOverrides() {
+    void vendorPmCarriesSeventeenRealActionOverrides() {
         // r24 的 11 条是「派生会放行、所以必须显式拒绝」；r40 新增的 2 条变更动作当前派生就是
         // DENY（VENDOR_PM 没有 req:split/req:deliver），显式列出是防功能码表以后扩码时静默放行。
         // r48 的 release.action.baseline 派生是 ALLOW（VENDOR_PM 有 release:plan），属于第一类：
@@ -88,7 +88,10 @@ class RbacSeedEquivalenceTest {
                 "task.action.create", "task.action.assign",
                 "task.action.update", "task.action.close",
                 "sprint.action.create", "sprint.action.close",
-                "test.action.case_edit");
+                "test.action.case_edit",
+                // r55：VENDOR_PM 有 defect:handle（看板），推导会放行遗留缺陷处置；处置单会写截止日与
+                // 豁免结论，是发布方的内部决定，所以显式 DENY——同样属于「派生原本是 ALLOW」这一类。
+                "defect.action.disposition");
         Set<String> expected = new java.util.LinkedHashSet<>(derivedAllow);
         expected.add("req.action.change_request");
         expected.add("req.action.change_apply");
@@ -190,9 +193,9 @@ class RbacSeedEquivalenceTest {
     }
 
     @Test
-    void totalRowsAreTwoThousandOneHundredFiftySix() {
-        assertEquals(2167L, rowCount(),
-                "11 roles × (64 functions + 41 pages + 92 actions) seeded rows per tenant");
+    void totalRowsAreTwoThousandOneHundredSeventyEight() {
+        assertEquals(2178L, rowCount(),
+                "11 roles × (64 functions + 41 pages + 93 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {

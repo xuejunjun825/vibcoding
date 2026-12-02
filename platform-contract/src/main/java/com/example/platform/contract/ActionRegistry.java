@@ -171,6 +171,10 @@ public final class ActionRegistry {
             action("defect.action.verify", "defect.list", "验证通过", "defect:handle"),
             action("defect.action.reopen", "defect.list", "重新打开", "defect:handle"),
             action("defect.action.close", "defect.list", "关闭缺陷", "defect:handle"),
+            // r55 遗留缺陷处置：登记 / 修改 / 关闭处置单，以及逾期提醒扫描。它与「缺陷状态机」
+            // 是两件事——处置单不改缺陷状态（§9 明确不动状态机），所以复用 defect:handle 功能码
+            // 而不是新开一个功能码：页面数、功能码数在契约 §6 里都不变，只多一个动作。
+            action("defect.action.disposition", "defect.list", "登记遗留缺陷处置", "defect:handle"),
 
             // ---- 版本计划 req.release ----
             action("release.action.create", "req.release", "新建版本", "release:plan"),

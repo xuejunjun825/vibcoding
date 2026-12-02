@@ -760,6 +760,29 @@ reparent/审计）落在 <code>RequirementMergeService</code>。动作
 L22 判据改为「View 规范构造器以必填
 <code>List&lt;TagView&gt; tags</code> 收尾」（tags
 移到参数表末尾，语义不变）。</p></li>
+<li><p>测试遗留缺陷处置（r55，2026-12-02）：V32
+<code>defect_disposition</code>（生成列 <code>active_key</code>
+保证「一缺陷一在案」）；三种措施
+<code>FIX_NOW|DEFER_TO_RELEASE|WAIVE</code>，只有 PUBLISHED
+版本的未关闭缺陷可登记（<code>RELEASE_NOT_PUBLISHED</code>），已关闭优先报
+<code>DEFECT_ALREADY_CLOSED</code>；豁免要求原因 ≥10
+字、关闭条件必填、P0/P1
+禁豁免；顺延版本必须「未发布且不是当前版本」（<code>TARGET_RELEASE_INVALID</code>）；缺陷落
+CLOSED
+时处置<strong>自动结案</strong>（<code>DEFECT_DISPOSITION_AUTO_CLOSED</code>）；逾期扫描
+<code>POST /defects/legacy/reminder-scan</code>（网关鉴权，ADMIN/PMO，<strong>不是
+internal 端点</strong>）与每日 09:30 任务共用，同日同处置只发一条
+<code>DEFECT_DISPOSITION_OVERDUE</code>。计数：动作
+<strong>93</strong>（新增 <code>defect.action.disposition</code>，DEV
+RESTRICTED / VENDOR_PM DENY）、每角色 <strong>198</strong>、授权
+<strong>2178</strong>、ACTION 1023、Flyway <strong>32</strong>。门禁新增
+<code>make legacy-defect-verify</code> <strong>41 条</strong>，其余 20
+套全绿；单测 deliver 131 / req 736。两条教训：①jq 的
+<code>false // empty</code> 会把合法 <code>false</code>
+吃成空，布尔字段一律
+<code>if has(x) then (.[x]|tostring) else empty end</code>；②<code>.a // (.b // {}) | .c</code>
+的优先级是 <code>(a//b)|.c</code>，要写
+<code>.a // (.b // {}).c</code>。</p></li>
 <li><p>需求基线（r48，2026-12-01）：版本 <code>lock</code>
 同事务冻结基线（<code>req_baseline</code> +
 <code>req_baseline_item</code>，V24），<code>BASE-&lt;releaseCode&gt;-&lt;n&gt;</code>、<code>member_count</code>/<code>total_estimate_days</code>

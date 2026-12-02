@@ -78,6 +78,9 @@ id="toc-418-迭代增强需求挂迭代--燃尽图--资源日历r53-新增">4.18
 <li><a href="#419-需求池多字段组合查询--可保存视图r54-新增"
 id="toc-419-需求池多字段组合查询--可保存视图r54-新增">4.19
 需求池多字段组合查询 + 可保存视图（r54 新增）</a></li>
+<li><a href="#420-测试遗留缺陷处置r55-新增"
+id="toc-420-测试遗留缺陷处置r55-新增">4.20 测试遗留缺陷处置（r55
+新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1612,4 +1615,45 @@ CSV」的行数与当前筛选一致（提示里会写明条数）。</li>
 <li>门禁：<code>make pool-query-verify</code>（43 条，S1–S8）；截图
 <code>docs/teamflow/demo-shots/r54-{1-multifilter,2-view-dropdown,3-applied-view}.png</code>。</li>
 </ul>
+<h2 id="420-测试遗留缺陷处置r55-新增">4.20 测试遗留缺陷处置（r55
+新增）</h2>
+<p>入口：<code>缺陷 → 遗留处置</code>（<code>/defects/legacy</code>），或缺陷详情页底部「遗留处置」卡片。
+权限：<code>defect.action.disposition</code>（ADMIN/PMO/QA 可用，DEV
+受限，厂商禁用）。</p>
+<p><strong>演示脚本（3 步）</strong></p>
+<ol type="1">
+<li><code>make platform-demo-reset</code> → 打开「遗留处置」，KPI 显示
+遗留总数 3 / 待登记 1 / 逾期 1 / 已豁免 1；列表里 <code>DEMO-D-04</code>
+= 豁免放行（逾期）、<code>DEMO-D-05</code> = 顺延版本 →
+DEMO-REL-1、<code>DEMO-D-06</code> = 未登记。</li>
+<li>点 <code>DEMO-D-06</code> 行的「登记」→ 选措施（立即修复 / 顺延版本
+/ 豁免放行），填原因、关闭条件、期望关闭日期（豁免需原因 ≥10 字，P0/P1
+不能豁免；顺延版本必须选一个「未发布的其它版本」）。</li>
+<li>打开 <code>DEMO-D-04</code> 详情 → 处置卡片显示「豁免放行 · 在案 ·
+逾期」与关闭条件、处置历史；点「结案」→ 处置变 CLOSED
+并写审计；缺陷本身走 <code>verify_pass</code>
+关闭时，处置会<strong>自动结案</strong>（审计
+<code>DEFECT_DISPOSITION_AUTO_CLOSED</code>）。</li>
+</ol>
+<p><strong>边界（服务端硬约束，现场可验）</strong></p>
+<ul>
+<li>只有 <code>PUBLISHED</code>
+版本上的未关闭缺陷可登记：<code>PLAN</code> 版本 → 409
+<code>RELEASE_NOT_PUBLISHED</code>；已关闭缺陷 → 409
+<code>DEFECT_ALREADY_CLOSED</code>（更具体的理由先出）。</li>
+<li>一个缺陷同时只能有一条 ACTIVE 处置：重复登记 → 409
+<code>DISPOSITION_EXISTS</code>；历史处置保留可查。</li>
+<li>豁免门槛：原因 &lt;10 字 → 400
+<code>WAIVE_REASON_TOO_SHORT</code>；缺关闭条件 → 400
+<code>WAIVE_CLOSING_REQUIRED</code>；P0/P1 → 409
+<code>WAIVE_FORBIDDEN_SEVERITY</code>。</li>
+<li>顺延版本：缺目标 / 同当前版本 / 目标已发布 → 400
+<code>TARGET_RELEASE_INVALID</code>（detail.reason 区分）。</li>
+<li>逾期提醒：<code>POST /defects/legacy/reminder-scan</code>（ADMIN/PMO）或每日
+09:30 定时任务；同一处置同日只发一条
+<code>DEFECT_DISPOSITION_OVERDUE</code> 通知。</li>
+</ul>
+<p><strong>验证</strong>：<code>make legacy-defect-verify</code>（41 条
+S1–S8）。
+截图：<code>docs/teamflow/demo-shots/r55-{1-list,2-dialog,3-card}.png</code>。</p>
 </div></body></html>

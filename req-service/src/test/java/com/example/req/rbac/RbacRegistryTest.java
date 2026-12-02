@@ -35,10 +35,10 @@ class RbacRegistryTest {
     }
 
     @Test
-    void actionRegistryHasNinetyOneUniqueActions() {
-        assertEquals(92, ActionRegistry.actions().size(),
-                "r53 appends req.action.sprint_assign to r51's 90");
-        assertEquals(92, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
+    void actionRegistryHasNinetyThreeUniqueActions() {
+        assertEquals(93, ActionRegistry.actions().size(),
+                "r55 appends defect.action.disposition to r53's 92");
+        assertEquals(93, new HashSet<>(ActionRegistry.codes()).size(), "action codes must be unique");
         assertEquals(ActionRegistry.codes(),
                 ActionRegistry.actions().stream().map(ActionRegistry.ActionDef::code).toList(),
                 "codes() must follow the registry order the admin table renders");

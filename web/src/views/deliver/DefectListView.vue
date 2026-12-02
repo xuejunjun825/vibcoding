@@ -26,6 +26,7 @@ import ErrorState from '@/components/ErrorState.vue'
 import PriorityDot from '@/components/PriorityDot.vue'
 import ScopeChip from '@/components/ScopeChip.vue'
 import StatusPill from '@/components/StatusPill.vue'
+import DefectSectionTabs from '@/components/deliver/DefectSectionTabs.vue'
 import '@/views/deliver/shared.css'
 
 /**
@@ -347,6 +348,8 @@ onMounted(() => {
         </el-button>
       </div>
     </header>
+
+    <DefectSectionTabs active="list" />
 
     <div v-if="summaryMode" class="dl-summary-note">
       <span aria-hidden="true">⚪</span>
