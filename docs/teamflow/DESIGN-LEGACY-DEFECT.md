@@ -102,3 +102,20 @@
 - **B 门禁**（`qa-legacy`）：`scripts/legacy-defect-verify.sh` + `_lib.sh` + `Makefile` 目标。
 - **C 前端**（`fe-legacy`）：缺陷列表「遗留处置」页签、缺陷详情处置卡片（登记/改/结案）、汇总 KPI。
 - **D Lead 集成**：计数同步、既有门禁复跑、截图、文档、提交与合回。
+
+## 11. 契约裁决与落地偏差（Lead，2026-12-02）
+
+| # | 缺口 | 裁决 | 理由 |
+|---|---|---|---|
+| G1 | 提醒扫描入口未定 | **`POST /defects/legacy/reminder-scan`**（PLATFORM_ADMIN/PMO，返回 `{scanned,reminded}`），与每日 09:30 定时任务共用同一 Service 方法 | 与 r51 复盘的 `reminder-scan` 风格一致；不用 `/internal/`，因为门禁与演示都要能直接调 |
+| G2 | 列表是否含已关闭 | 默认**只返回未关闭**，`includeClosed=true` 才含已关闭；`disposition:null` = 未登记 | 遗留列表的用途是催结案，关闭项默认是噪音 |
+| G3 | 演示缺陷码撞码 | 改用 **`DEMO-D-04/05/06`**（现有 Fixture 已占 `DEMO-D-01..03`） | `uk_defect_code` 会直接插入失败 |
+| G4 | WAIVE 两个 400 无码 | `WAIVE_REASON_TOO_SHORT` / `WAIVE_CLOSING_REQUIRED` | 前端要按码给提示 |
+| G5 | PUT 非 ACTIVE | 409 `DISPOSITION_NOT_ACTIVE` | 与「在案才能改」一致 |
+| G6 | 已关闭缺陷再登记 | 优先 `DEFECT_ALREADY_CLOSED` | 比 `DISPOSITION_EXISTS` 更具体，便于用户理解 |
+| G7 | 只有一个人 PUBLISHED 版本 | 门禁**自建**第二个 PUBLISHED 版本夹具（SQL 建 + 带 tag 清理）；R3 必须真判 `release.status='PUBLISHED'` 而非只看 id | 否则「目标等于当前版本」和「目标已发布」两条验不出区别 |
+| G8 | summary 语义 | `{total,pending,fixNow,defer,waive,overdue}`；`total` 含未登记，`pending` = 未登记数 | §7 的 3/1/1/1/1 需要这个口径 |
+| G9 | 计数断言归口 | `legacy-defect-verify` 不做源码/DB 计数断言，计数由 `platform-verify` + `rbac-verify` 统一核 | 后端未就绪时 `--static-only` 仍应可用 |
+| G10 | 厂商隔离口径 | 遗留列表按 `defect.vendor_id` 判（不叠 release 的派生厂商），否则 vendor1 会因版本不可见而得 0 行 | 缺陷本身就是厂商维度的行 |
+
+集成时同步的常量（Lead 负责）：`scripts/platform-demo-reset.sh` 的 缺陷 3→6、版本 1→2、`vendorAVisible`/`vendor1` 可见 3、以及 `DemoFixture`/`DemoResetService` 的不变量；`scripts/tests/legacy/_lib.sh` 的演示常量与扫描候选收敛为上面那一条。
