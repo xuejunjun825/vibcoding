@@ -706,14 +706,14 @@ check_count_any() {
         || fail "${label}（期望 ${want}，实际 ${got:-<缺 ${k1}/${k2} 键>}）" \
             "重置计数由 DemoResetService 返回，缺键说明 r18 段还没接进 reset 响应"
 }
-check_count_any rolePermission role_permission 2178 "授权行 role_permission = 2178（11 角色 × 198）"
+check_count_any rolePermission role_permission 2200 "授权行 role_permission = 2200（11 角色 × 200）"
 check_count_any customRoles custom_roles 0 "自定义角色 = 0（重置只留内置 11 个）"
 
 RBAC_TENANT_ROWS="$(db_count sys_role_permission "tenant_id = ${TENANT_ID}")"
-[[ "${RBAC_TENANT_ROWS}" == "2178" ]] \
+[[ "${RBAC_TENANT_ROWS}" == "2200" ]] \
     && pass "库内授权行 ${RBAC_TENANT_ROWS} 行（服务端计数之外的独立复核）" \
-    || fail "库内授权行 ${RBAC_TENANT_ROWS:-<空>} 行，期望 2178" \
-            "计数表自报与服务端同源；这条独立查库，两处都说 2178 才算数"
+    || fail "库内授权行 ${RBAC_TENANT_ROWS:-<空>} 行，期望 2200" \
+            "计数表自报与服务端同源；这条独立查库，两处都说 2200 才算数"
 
 # r24：第 11 个内置角色在演示账号上必须有落脚点 —— 角色与厂商必须成对出现，
 # 少一个就是「列表看得见、写什么都 403」的空壳账号（PRD AC-12）。
@@ -729,16 +729,16 @@ VPM_ROLE_VENDOR="$(db_q "SELECT CONCAT(r.code, '/', COALESCE(v.code, 'NULL'))
             "SeedService 的 userDefs 必须给 vpm1 同时写角色码与厂商码"
 
 VPM_ROWS="$(db_count sys_role_permission "tenant_id = ${TENANT_ID} AND role_id = (SELECT id FROM sys_role WHERE tenant_id = ${TENANT_ID} AND code = 'VENDOR_PM')")"
-[[ "${VPM_ROWS}" == "198" ]] \
-    && pass "VENDOR_PM 授权 ${VPM_ROWS} 行（11 个角色各 198 格）" \
+[[ "${VPM_ROWS}" == "200" ]] \
+    && pass "VENDOR_PM 授权 ${VPM_ROWS} 行（11 个角色各 200 格）" \
     || fail "VENDOR_PM 授权 ${VPM_ROWS:-<空>} 行，期望 197" \
-            "RbacSeeder 必须给第 11 个内置角色落满 198 格（r50 customfield.action.manage、r53 req.action.sprint_assign、r55 defect.action.disposition），V13 只保证角色存在"
+            "RbacSeeder 必须给第 11 个内置角色落满 200 格（r50 customfield.action.manage、r53 req.action.sprint_assign、r55 defect.action.disposition），V13 只保证角色存在"
 
 BAD_ROLE_ROWS="$(db_q "SELECT COUNT(*) FROM (
         SELECT r.id FROM sys_role r
          WHERE r.tenant_id = ${TENANT_ID} AND r.builtin = 1
            AND (SELECT COUNT(*) FROM sys_role_permission p
-                 WHERE p.tenant_id = r.tenant_id AND p.role_id = r.id) <> 198) x")"
+                 WHERE p.tenant_id = r.tenant_id AND p.role_id = r.id) <> 200) x")"
 [[ "${BAD_ROLE_ROWS}" == "0" ]] \
     && pass "11 个内置角色每个恰好 198 行授权" \
     || fail "有 ${BAD_ROLE_ROWS:-?} 个内置角色的授权行数不等于 198" \

@@ -101,7 +101,7 @@ api_call GET "${C_REQ}/admin/permissions"
 expect "GET /admin/permissions 200" 200
 # 62 = 42 基础 + 14 M8 协作/代码/测试码 + 4 M9 分析域码（portal:view/portal:config/report:view/report:share）+ 1 r49 项目码（project:manage）
 #      + 1 r46 PDR 评审码（req:review，ActionRegistry 的 pdr.review 使用）
-expect_jq "功能码 64 个" '.functions | length' 64
+expect_jq "功能码 65 个" '.functions | length' 65
 # r24：内置角色 10→11（VENDOR_PM 厂商项目经理）。功能码不变，只多一行角色。
 expect_jq "角色 11 个" '.roles | length' 11
 expect_jq "VENDOR_PM 在内置角色里" '.roles | map(select(.code=="VENDOR_PM")) | length' 1

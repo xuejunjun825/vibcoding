@@ -745,8 +745,9 @@ public class DemoResetService {
                             + " origin_org_id, reporter_id, owner_user_id, owner_vendor_id,"
                             + " assignee_vendor_id, title, priority, status, estimate_days, actual_days,"
                             + " release_id, plan_start_date, plan_end_date, created_by, updated_by,"
-                            + " project_id, product_id, module_id, sprint_id)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " project_id, product_id, module_id, sprint_id,"
+                            + " expected_delivery_date)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, code, row[DemoFixture.R_TYPE], parentId, domainId,
                     row[DemoFixture.R_ORG_ID], reporterId, row[DemoFixture.R_OWNER_ID],
                     row[DemoFixture.R_VENDOR_ID], row[DemoFixture.R_VENDOR_ID],
@@ -757,7 +758,9 @@ public class DemoResetService {
                     Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_END]), reporterId, reporterId,
                     row[DemoFixture.R_PROJECT_ID], row[DemoFixture.R_PRODUCT_ID],
                     row[DemoFixture.R_MODULE_ID],
-                    DemoFixture.SPRINT1_REQUIREMENT_CODES.contains(code) ? sprintId : null);
+                    DemoFixture.SPRINT1_REQUIREMENT_CODES.contains(code) ? sprintId : null,
+                    // r56：期望交付日（只有 DEMO-R-06 = 昨天；其余为 NULL）
+                    nullOrDate((LocalDate) row[DemoFixture.R_EXPECTED_DELIVERY]));
             requirementIds.put(code, id);
             requirementDomains.put(code, domainId);
             requirementVendors.put(code, (Long) row[DemoFixture.R_VENDOR_ID]);
@@ -846,12 +849,12 @@ public class DemoResetService {
             String status = (String) row[5];
             db.insert("INSERT INTO defect (tenant_id, code, requirement_id, release_id, title,"
                             + " severity, priority, status, reporter_id, handler_id, domain_id,"
-                            + " vendor_id, closed_at, created_by, updated_by)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " vendor_id, closed_at, created_by, updated_by, expected_fix_date)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, row[0], requirementId, releaseId, row[2], row[3], row[4], status,
                     pm, row[7], row[6], refs.get("vendor:VEN-A"),
                     "CLOSED".equals(status) ? Timestamp.valueOf(LocalDateTime.now()) : null,
-                    pm, pm);
+                    pm, pm, nullOrDate((LocalDate) row[8]));
         }
 
         // 7b) r55 遗留缺陷：挂在已发布版本上，且都是 IN_PROGRESS（遗留缺陷列表的基线集）。
@@ -860,10 +863,12 @@ public class DemoResetService {
             Long requirementId = requirementIds.get((String) row[1]);
             long inserted = db.insert("INSERT INTO defect (tenant_id, code, requirement_id, release_id,"
                             + " title, severity, priority, status, reporter_id, handler_id, domain_id,"
-                            + " vendor_id, closed_at, created_by, updated_by)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " vendor_id, closed_at, created_by, updated_by, expected_fix_date)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, row[0], requirementId, publishedReleaseId, row[2], row[3], row[4],
-                    row[5], pm, row[7], row[6], refs.get("vendor:VEN-A"), null, pm, pm);
+                    row[5], pm, row[7], row[6], refs.get("vendor:VEN-A"), null, pm, pm,
+                    // r56：DEMO-D-04 逾期 3 天、DEMO-D-06 逾期 1 天、DEMO-D-05 无截止日
+                    nullOrDate((LocalDate) row[8]));
             legacyDefectIds.put((String) row[0], inserted);
         }
 
@@ -1102,6 +1107,11 @@ public class DemoResetService {
         } catch (java.security.NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 不可用", ex);
         }
+    }
+
+    /** 可空日期：{@code NULL} 表示「没有约定截止日」，不是「今天」。 */
+    private static Date nullOrDate(LocalDate date) {
+        return date == null ? null : Date.valueOf(date);
     }
 
     /** reviewer_ids 是手写 JSON 数字数组；不为此拉 ObjectMapper。 */

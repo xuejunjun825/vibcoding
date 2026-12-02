@@ -242,7 +242,7 @@ scoped_jdbc_single_source() {
     # r39：automation/ 整体登记。理由（TECHNICAL §12.4）：outbox/run/tag 需要在同一事务里读改写 +
     # 用唯一键抢占，而 ScopedJdbc 只有读入口；worker 与定时任务按 tenant 遍历，请求里没有
     # TenantContext，所以必须直连，且每条语句都显式绑定 tenant_id = ?。这批直连正是 L21 要盯的对象。
-    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java|customfield/CustomFieldDefRepository\.java|customfield/CustomFieldBizGuardImpl\.java|defect/disposition/DefectDispositionService\.java'
+    local allow_re='requirement/RequirementService\.java|openapi/ApiClientStore\.java|openapi/ApiClientAdminController\.java|gate/GateController\.java|quality/|integration/|collab/|flow/|review/|executor/|testplan/TestPlanService\.java|analytics/AnalyticsDirectory\.java|automation/|requirement/RequirementFollowQuery\.java|requirement/RequirementMergeService\.java|customfield/CustomFieldDefRepository\.java|customfield/CustomFieldBizGuardImpl\.java|defect/disposition/DefectDispositionService\.java|attention/AttentionService\.java'
     local hits
     hits="$(grep -rl 'JdbcTemplate' "$ROOT/req-service/src/main/java" "$ROOT/deliver-service/src/main/java" 2>/dev/null \
         | grep -v '/seed/' | grep -Ev "$allow_re" || true)"

@@ -322,3 +322,13 @@
 - **计数**：页 41 / 功能码 64 / 动作 **93** / 每角色 **198** / 授权 **2178** / ACTION 格 **1023** / Flyway **32**。
 - **门禁**：新增 `make legacy-defect-verify` **41 条**（S1–S8），既有 20 套保持全绿；单测 deliver **131**（+40）、req **736**。
 - **执行方式**：TeamFlow 宿主仍不可用（子代理注册表为空），本轮由 Agent Teams 离线执行，Lead 复验与提交。
+
+## 27. 逾期中心与工作量视图（r56）
+
+- **范围**：五类对象（需求/迭代/缺陷/发布单/复盘措施）的逾期统一聚合 + 工作量视图 + 每日提醒。
+- **接口**（deliver-service，网关 `/api/deliver`）：`GET /attention/summary`、`GET /attention/items`（`type`/`ownerId`/`domainId`/`severity`/分页）、`GET /attention/workload`（`from`/`to`/`groupBy=USER|DOMAIN`）、`POST /attention/reminder-scan`（ADMIN/PMO）。
+- **判定单点**：`deliver-service/src/main/java/com/example/deliver/attention/AttentionOverdueCatalog.java`（五类条件、终态集、排序、severity 来源都在一处）。
+- **不新增表、无迁移**：Flyway 保持 **32**；提醒去重靠 `notification`（`type=ATTENTION_OVERDUE`，`biz_id=userId`，当天）与审计 `ATTENTION_REMINDER_SCAN`。
+- **计数**：页 **42**（+`attention.center`）/ 功能码 **65**（+`attention:view`）/ 动作 **93**（不变）/ 每角色 **200** / 授权 **2200** / FUNCTION **715** / MENU **462** / ACTION **1023**。
+- **门禁**：`make attention-verify` **54** 条（S1 同源、S2 五类边界、S3 排序分页、S4 隔离、S5 workload、S6 提醒幂等、S7 权限与登记、S8 计数与自检）。
+- **执行方式**：TeamFlow 宿主 `subagents` 注册表仍为空，本轮继续离线 Agent Teams（backend/QA/frontend 三路并行，Lead 集成与验收）。

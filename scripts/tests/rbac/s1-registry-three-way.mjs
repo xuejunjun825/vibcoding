@@ -140,7 +140,7 @@ const pages = calls(menuSrc, 'new\\s+MenuPage').map((a) => ({
   functionCodes: strings(a[4]),
   sort: Number.parseInt(a[5] || '0', 10),
 })).filter((p) => p.code)
-eq('解析 MenuRegistry 页面数 = 41', 41, pages.length, '注册表必须恰好 41 页（TECHNICAL §10.1）')
+eq('解析 MenuRegistry 页面数 = 42', 42, pages.length, '注册表必须恰好 42 页（TECHNICAL §10.1）')
 
 /* ------------------------------------------------------------------ ActionRegistry */
 const actionSrc = read('platform-contract/src/main/java/com/example/platform/contract/ActionRegistry.java')
@@ -196,7 +196,7 @@ function dbQuery(sql) {
 const dbMenus = dbQuery('SELECT code, module, name, route_name, function_codes FROM sys_menu ORDER BY sort_no, code')
 const dbActions = dbQuery('SELECT code, menu_code, high_risk FROM sys_action ORDER BY code')
 
-eq('sys_menu 行数 = 41', 41, dbMenus.length, 'RbacSeeder.seedRegistries 未落库')
+eq('sys_menu 行数 = 42', 42, dbMenus.length, 'RbacSeeder.seedRegistries 未落库')
 eq('sys_action 行数 = 93', 93, dbActions.length, 'RbacSeeder.seedRegistries 未落库')
 
 const pageCodes = new Set(pages.map((p) => p.code))
@@ -206,7 +206,7 @@ setEq('库 sys_menu = MenuRegistry（页面码集合）', pageCodes, dbPageCodes
 setEq('nav.ts 的 pageCode = MenuRegistry（排除 notifications）', pageCodes, navCodes,
   '导航漏 pageCode 会让页面永远不可见；多出的码是幽灵菜单（AC-2）')
 eq('导航 /notifications 不参与授权（pageCode 为空）', true, notificationsHasNoPage,
-  '通知是登录可读页，注册进 sys_menu 会污染 2178 行计数')
+  '通知是登录可读页，注册进 sys_menu 会污染 2200 行计数')
 eq('导航含新增「角色与权限」入口', true, navCodes.has('admin.roles'),
   'T5a：nav.ts 需新增 /admin/roles（pageCode: admin.roles）')
 

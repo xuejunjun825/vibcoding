@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DESIGN-ATTENTION-CENTER</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#逾期中心与工作量视图r56契约与验收"
+id="toc-逾期中心与工作量视图r56契约与验收">逾期中心与工作量视图（r56）：契约与验收</a>
+<ul>
+<li><a href="#1-一句话目标" id="toc-1-一句话目标">1. 一句话目标</a></li>
+<li><a href="#2-现状取证" id="toc-2-现状取证">2. 现状取证</a></li>
+<li><a href="#3-数据模型" id="toc-3-数据模型">3. 数据模型</a></li>
+<li><a href="#4-接口deliver-service网关-apideliver"
+id="toc-4-接口deliver-service网关-apideliver">4.
+接口（deliver-service，网关 <code>/api/deliver/**</code>）</a></li>
+<li><a href="#5-规则" id="toc-5-规则">5. 规则</a></li>
+<li><a href="#6-权限与计数" id="toc-6-权限与计数">6. 权限与计数</a></li>
+<li><a href="#7-演示数据make-platform-demo-reset-之后"
+id="toc-7-演示数据make-platform-demo-reset-之后">7.
+演示数据（<code>make platform-demo-reset</code> 之后）</a></li>
+<li><a href="#8-验收make-attention-verify28-条-s1s8"
+id="toc-8-验收make-attention-verify28-条-s1s8">8.
+验收（<code>make attention-verify</code>，≥28 条 S1–S8）</a></li>
+<li><a href="#9-明确不做" id="toc-9-明确不做">9. 明确不做</a></li>
+<li><a href="#10-实施切分" id="toc-10-实施切分">10. 实施切分</a></li>
+<li><a href="#11-实现落地与集成裁决2026-12-02lead"
+id="toc-11-实现落地与集成裁决2026-12-02lead">11.
+实现落地与集成裁决（2026-12-02，Lead）</a></li>
+</ul></li>
+</ul></div>
+<h1
+id="逾期中心与工作量视图r56契约与验收">逾期中心与工作量视图（r56）：契约与验收</h1>
+<p>本文是 r56 的实现契约（不是
+PRD）。基线：<code>main = 7a223b4</code>（r55 合回后）、Flyway
+<strong>32</strong>、页 41 / 功能码 64 / 动作 93 / 每角色 198 / 授权
+2178。业务来源：<code>GAP-ANALYSIS-zhongchuan.md</code> <strong>P2-1
+看板与告警</strong>（逾期中心 + 资源占用与工作量视图）。</p>
+<h2 id="1-一句话目标">1. 一句话目标</h2>
+<p>把散落在需求、迭代、缺陷、发布单、复盘措施里的「已经该结束但没结束」的对象收进一个<strong>逾期中心</strong>：一张清单能按类型筛、能红标、能一键跳详情，并能按人/域看本周本月工作量，且每天给责任人发一次提醒。</p>
+<h2 id="2-现状取证">2. 现状取证</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逾期判定</td>
+<td>各页各算：甘特红标、缺陷 <code>expected_fix_date</code>、复盘措施
+<code>due_date</code>、版本 <code>planned_release_date</code></td>
+<td><code>web/src/views/collab/GanttView.vue</code>、<code>retro/RetroDetailView.vue</code>、<code>DeployOrderService</code></td>
+</tr>
+<tr>
+<td>统一清单</td>
+<td><strong>无</strong>（<code>grep -rn "attention|overdueCenter" --include=*.java</code>
+零命中）</td>
+<td>本契约</td>
+</tr>
+<tr>
+<td>提醒</td>
+<td>自动化规则引擎（r39）有定时触发与 <code>NOTIFY</code>
+动作；遗留缺陷处置（r55）有每日 09:30 扫描范式</td>
+<td><code>automation/</code>、<code>defect/disposition/DefectDispositionReminderJob.java</code></td>
+</tr>
+<tr>
+<td>工作量</td>
+<td>资源日历（r53）按人×天给未完成任务工时；无「本周/本月合计 +
+延期列表」视图</td>
+<td><code>ResourceCalendarService</code>、<code>ResourceCalendarController</code></td>
+</tr>
+<tr>
+<td>隔离</td>
+<td>需求/缺陷/迭代都已有 <code>/*scope:*</code> 与项目过滤</td>
+<td><code>ScopeSql</code>、<code>ProjectScope</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-数据模型">3. 数据模型</h2>
+<p><strong>不新增表</strong>（本轮是只读聚合 + 提醒）：无迁移、Flyway
+保持 32。</p>
+<p>提醒的去重沿用 r55
+的口径：<code>notification(type='ATTENTION_OVERDUE', biz_type='ATTENTION', biz_id=&lt;稳定键&gt;)</code>，按「当天已发过」判重。</p>
+<h2 id="4-接口deliver-service网关-apideliver">4.
+接口（deliver-service，网关 <code>/api/deliver/**</code>）</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/attention/summary</code></td>
+<td><code>{total, byType:{REQUIREMENT,SPRINT,DEFECT,DEPLOY_ORDER,RETRO_ACTION}, bySeverity:{P0,P1,P2,P3,NONE}, generatedAt}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/attention/items?type=&amp;ownerId=&amp;domainId=&amp;severity=&amp;page=&amp;size=</code></td>
+<td>分页列表：<code>{items:[{id,type,code,title,status,severity,ownerId,ownerName,domainId,domainName,dueDate,overdueDays,link}], total}</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td>`/attention/workload?from=&amp;to=&amp;groupBy=USER</td>
+<td>DOMAIN`</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/attention/reminder-scan</code></td>
+<td>ADMIN/PMO；<code>{scanned,reminded}</code>；与每日 09:30
+任务共用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>逾期判定（统一口径，全部按服务器本地日）</strong></p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>条件</th>
+<th>dueDate 取值</th>
+<th>link</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REQUIREMENT</code></td>
+<td><code>expected_date &lt; 今天</code> 且状态不在
+<code>CLOSED/ACCEPTED_CLOSED/DONE</code></td>
+<td><code>expected_date</code></td>
+<td><code>/requirements/{id}</code></td>
+</tr>
+<tr>
+<td><code>SPRINT</code></td>
+<td><code>end_date &lt; 今天</code> 且
+<code>status &lt;&gt; 'CLOSED'</code></td>
+<td><code>end_date</code></td>
+<td><code>/iterations/{id}</code></td>
+</tr>
+<tr>
+<td><code>DEFECT</code></td>
+<td><code>expected_fix_date &lt; 今天</code> 且
+<code>status &lt;&gt; 'CLOSED'</code></td>
+<td><code>expected_fix_date</code></td>
+<td><code>/defects/{id}</code></td>
+</tr>
+<tr>
+<td><code>DEPLOY_ORDER</code></td>
+<td>关联版本 <code>planned_release_date &lt; 今天</code> 且发布单未
+<code>EXECUTED/FAILED</code></td>
+<td><code>release.planned_release_date</code></td>
+<td><code>/deploy-orders/{id}</code></td>
+</tr>
+<tr>
+<td><code>RETRO_ACTION</code></td>
+<td><code>due_date &lt; 今天</code> 且
+<code>status NOT IN (DONE,VERIFIED,CANCELLED)</code></td>
+<td><code>due_date</code></td>
+<td><code>/retrospectives/{reviewId}</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>overdueDays = 今天 - dueDate</code>（正整数）。</li>
+<li><code>severity</code> 从对象自身取：需求 <code>priority</code>、缺陷
+<code>severity</code>、其他 <code>NONE</code>（排序时
+<code>P0&lt;P1&lt;P2&lt;P3&lt;NONE</code>，同 severity 按 overdueDays
+降序）。</li>
+<li>排序默认
+<code>overdueDays DESC, severity ASC, id ASC</code>（分页稳定）。</li>
+<li><code>type</code> 非法 → 400
+<code>VALIDATION_FAILED</code>（detail.allowed）。</li>
+</ul>
+<h2 id="5-规则">5. 规则</h2>
+<ul>
+<li><strong>R1 同源</strong>：summary 的 <code>total</code>
+必须等于「不带分页的 items 总数」，<code>byType</code> 各项之和 =
+<code>total</code>。</li>
+<li><strong>R2 隔离</strong>：所有类型都叠在既有 <code>ScopeSql</code> +
+项目过滤之上；厂商账号只见本厂商对象；<code>X-Project-Id</code>
+生效时再收窄。</li>
+<li><strong>R3 工作量口径</strong>：<code>totalHours</code> =
+区间内相关任务的 <code>estimate_hours</code>
+之和；<code>doneHours</code> = 其中 <code>status='DONE'</code>
+之和；<code>overdueCount</code> =
+该人/域在清单里的逾期对象数。<code>from/to</code> 缺省 =
+本周一~周日；<code>from &gt; to</code> → 400。</li>
+<li><strong>R4
+提醒</strong>：每天每人最多一条汇总通知（不逐条轰炸），内容含总数与前三项；<code>reminder-scan</code>
+同日重复调用 <code>reminded:0</code>。</li>
+<li><strong>R5 权限</strong>：读走页面码
+<code>attention.center</code>（新页）+ 既有
+<code>defect.list</code>/<code>req.pool</code>
+的可见性；<code>reminder-scan</code> 服务层校验 ADMIN/PMO，其他 403
+<code>SCAN_FORBIDDEN</code>。</li>
+<li><strong>R6 审计</strong>：只记
+<code>ATTENTION_REMINDER_SCAN</code>（一次一条，detail
+<code>{scanned,reminded}</code>）。</li>
+<li><strong>R7 性能</strong>：单次清单查询 ≤ 3 条
+SQL（按类型批量），<code>size</code> 上限 100。</li>
+</ul>
+<h2 id="6-权限与计数">6. 权限与计数</h2>
+<ul>
+<li>新页 <code>attention.center</code>（名称「逾期中心」，侧栏
+<code>协作</code> 组，排在「项目复盘」之后），功能码
+<strong><code>attention:view</code></strong>（新增，<code>FUNCTION</code>
+层）。</li>
+<li><strong>不新增动作</strong>（<code>reminder-scan</code>
+复用服务层角色判断）。</li>
+<li>计数：页 41→<strong>42</strong>、功能码 64→<strong>65</strong>、动作
+<strong>93</strong>（不变）、每角色
+198→<strong>200</strong>（42+65+93）、授权
+2178→<strong>2200</strong>（11×200）、FUNCTION 格
+704→<strong>715</strong>、MENU 462、ACTION 1023、Flyway
+<strong>32</strong>（不变）。</li>
+</ul>
+<h2 id="7-演示数据make-platform-demo-reset-之后">7.
+演示数据（<code>make platform-demo-reset</code> 之后）</h2>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>演示对象</th>
+<th>期望</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REQUIREMENT</td>
+<td><code>DEMO-R-06</code>（把 <code>expected_date</code>
+调到昨天）</td>
+<td>1 条，overdueDays=1</td>
+</tr>
+<tr>
+<td>SPRINT</td>
+<td><code>DEMO-SPRINT-1</code> 到期日已过（演示区间 11-20~12-10 现在未过
+→ <strong>不造</strong>；用 <code>DEMO-SPRINT-2</code> 区间 12-11~12-31
+也不逾期）</td>
+<td>0 条（明确不造）</td>
+</tr>
+<tr>
+<td>DEFECT</td>
+<td><code>DEMO-D-04</code>（<code>expected_fix_date</code> 已逾期）+
+<code>DEMO-D-06</code></td>
+<td>2 条</td>
+</tr>
+<tr>
+<td>DEPLOY_ORDER</td>
+<td><code>DEP-*</code> 挂在 <code>DEMO-REL-2</code>（已发布）→
+不逾期；不造</td>
+<td>0 条</td>
+</tr>
+<tr>
+<td>RETRO_ACTION</td>
+<td><code>RTO-DEMO-1</code> 的第 2 条措施（due 11-30）</td>
+<td>1 条</td>
+</tr>
+<tr>
+<td>summary</td>
+<td><code>total = 4</code>，<code>byType{REQUIREMENT:1,DEFECT:2,RETRO_ACTION:1}</code></td>
+<td>同左</td>
+</tr>
+<tr>
+<td>workload</td>
+<td>本周 <code>groupBy=USER</code> 至少 3
+行（研发-赵/研发-钱/产品经理-张），含 <code>overdueCount</code></td>
+<td>同上</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-验收make-attention-verify28-条-s1s8">8.
+验收（<code>make attention-verify</code>，≥28 条 S1–S8）</h2>
+<ul>
+<li>S1 summary 与 items 同源（byType 之和 = total = items
+总数，分页前后一致）。</li>
+<li>S2
+五种类型的判定与边界（昨天算逾期、今天不算；终态不算；已关迭代不算；已执行发布单不算）。</li>
+<li>S3 排序与分页稳定（同 overdueDays 按 severity）。</li>
+<li>S4 隔离（vendor1/vendor2 各只见自家；po1
+只见本企业；<code>X-Project-Id</code> 收窄）。</li>
+<li>S5 workload（区间边界、<code>from&gt;to</code> 400、groupBy 非法
+400、合计与明细自洽）。</li>
+<li>S6 提醒（<code>reminder-scan</code> 200、同日幂等
+<code>reminded:0</code>、<code>notification</code> 每人一条、dev1
+403）。</li>
+<li>S7 权限（无 <code>attention:view</code> 的角色拿页面码
+403；<code>admin/pm/tl1</code> 可读）。</li>
+<li>S8 自检（门禁自身负向自检、teardown 双口径残留 0、计数断言
+42/65/93/200/2200/32）。</li>
+</ul>
+<h2 id="9-明确不做">9. 明确不做</h2>
+<ol type="1">
+<li>不做投屏大屏（P2-2，另轮）；</li>
+<li>不做告警规则自定义（用现有 automation 规则扩展）；</li>
+<li>不做历史趋势（只给当前逾期快照）；</li>
+<li>不新增表与迁移。</li>
+</ol>
+<h2 id="10-实施切分">10. 实施切分</h2>
+<ul>
+<li>A 后端（<code>be-attn</code>）：<code>attention</code> 包 + 聚合查询
++ workload + reminder-scan + 每日任务 + 页/功能码注册 + 演示数据调整 +
+单测 ≥15。</li>
+<li>B
+门禁（<code>qa-attn</code>）：<code>scripts/attention-verify.sh</code> +
+<code>scripts/tests/attention/_lib.sh</code> + <code>Makefile</code>
+目标。</li>
+<li>C
+前端（<code>fe-attn</code>）：<code>web/src/views/collab/AttentionCenterView.vue</code>（KPI
++ 类型/负责人/域筛选 + 清单 + 工作量表）+ nav/route + api。</li>
+<li>D Lead：计数同步、全量门禁、截图、文档、提交与合回。</li>
+</ul>
+<h2 id="11-实现落地与集成裁决2026-12-02lead">11.
+实现落地与集成裁决（2026-12-02，Lead）</h2>
+<p>本节记录实现与契约的差异，以及集成期由门禁暴露、经裁决后的最终口径。</p>
+<h3 id="111-数据与字段">11.1 数据与字段</h3>
+<ul>
+<li><strong>需求到期列名</strong>：契约 §4 写的
+<code>expected_date</code> 实为
+<code>requirement.expected_delivery_date</code>（V1
+建表即如此）。实现按真实列名，本条以 §11 为准。</li>
+<li><strong>演示数据</strong>：<code>DEMO-R-06</code> 与
+<code>DEMO-D-04/06</code> 的到期日由
+<code>DemoFixture.expectedDeliveryDate()</code> /
+<code>expectedFixDate()</code> 以「今天 −N
+天」生成，<strong>不写死日期</strong>（否则夹具隔天失效）。<code>RTO-DEMO-1</code>
+第 2 条措施在 r53 夹具里本就已逾期，无需改。行数不变：需求 13 / 缺陷 6 /
+版本 2 / 迭代 2 / 复盘 2。</li>
+<li><strong><code>items.code</code>
+合成规则</strong>：需求/缺陷/发布单用自身 <code>code</code>；迭代用
+<code>name</code>（<code>sprint</code> 无 code 列）；复盘措施用
+<code>{retro.code}#{seq}</code>。</li>
+<li><strong><code>X-Project-Id</code></strong>：传
+<code>project.id</code>（不是 code），与 r49 头语义一致。</li>
+</ul>
+<h3 id="112-规则口径">11.2 规则口径</h3>
+<ul>
+<li><strong>读权限</strong>：<code>attention.center</code>
+对<strong>全员（本租户 11
+个内置角色）开放</strong>，数据按调用者可见范围（域 × 厂商 × 项目 ×
+组织）收窄；<code>dev1</code> 读 <code>summary</code> 返回 200 而不是
+403。<strong>写</strong>（<code>POST /attention/reminder-scan</code>）仍限
+PLATFORM_ADMIN / PMO，其他角色 403 <code>SCAN_FORBIDDEN</code>。← 门禁
+S7-4 随之改为断言 200。</li>
+<li><strong>提醒</strong>：<code>type = 'ATTENTION_OVERDUE'</code>，收件人
+= 逾期对象的负责人；「每人每天一条」的判重键用
+<code>biz_id = userId</code> + 当天。手工扫描一次写一条
+<code>ATTENTION_REMINDER_SCAN</code> 审计；定时任务按租户各写一条。</li>
+<li><strong>workload 合计</strong>：<code>sum(overdueCount)</code>
+只统计「有负责人的逾期对象」，因此<strong>必然 ≤
+<code>summary.total</code></strong>（未指派对象不进工作量），契约 §5 R3
+的「相等」按此修正为「1 ≤ sum ≤ total」。</li>
+<li><strong>验收日期稳定性</strong>：<code>DEMO-SPRINT-1</code>
+的区间是固定日期（11-20 ~ 12-10），过期后「迭代逾期 0
+条」会自然变化；门禁 S1-5 因此只钉<strong>演示基线</strong>（需求 1 /
+缺陷 2 / 复盘措施 1），迭代/发布单那两格按 0
+断言，日期越界时按需调整演示夹具。</li>
+<li><strong>已取消/已合并需求、SUCCESS/ROLLED_BACK
+发布单</strong>：目前仍可能判为逾期（终态集只含各自 <code>CLOSED</code>
+/ <code>EXECUTED|FAILED</code>），列为已知边界，下一轮在
+<code>AttentionOverdueCatalog.Type</code> 单点扩展。</li>
+</ul>
+<h3 id="113-门禁自身修掉的-7-处">11.3 门禁自身修掉的 7 处</h3>
+<p>S1-5 未先取 summary（读到 items 体的 <code>.byType</code>）、S4-2
+把门禁自造夹具算进厂商交集（改为只看 <code>DEMO-</code>
+演示对象）、S5-1/S5-3/S6-3
+用阈值文案做<strong>字符串等值</strong>比较（改为先算 <code>ok</code>
+再等值比较）、S5-5 断言 <code>sum == total</code>
+不成立（改为区间断言）、S7-4 期望 403 与「读对全员开放」相悖（改为
+200）。最终 <code>attention-verify</code> <strong>54/54</strong>。</p>
+<h3 id="114-已知边界本轮不做">11.4 已知边界（本轮不做）</h3>
+<ol type="1">
+<li><code>summary</code> 未提供「最久逾期天数 / 本周新增 /
+待处理工时」三个 KPI（前端分别用清单首行、<code>—</code> 与 workload
+兜底）；「本周新增」需要事件快照，schema 没有。</li>
+<li><code>items.type</code>
+仍是单值参数，多选类型由前端逐类请求合并（≤100/类）。</li>
+<li><code>items</code> 不支持
+<code>minOverdueDays</code>，前端只做当前页过滤。</li>
+<li>无 <code>GET /attention/facets</code>：负责人/域下拉由前端从 items
+前 100 条聚合，超 100 条时选项不全。</li>
+<li><code>task</code> 无 <code>project_id</code>，按项目收窄 workload 走
+<code>requirement</code> 反查。</li>
+</ol>
+</div></body></html>

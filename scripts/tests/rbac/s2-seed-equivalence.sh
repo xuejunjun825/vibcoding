@@ -140,13 +140,13 @@ OVERRIDE_JOIN="LEFT JOIN (
 log "${SEGMENT}：种子逐格等价（tenant=${T1_TENANT} id=${TENANT_ID}）"
 
 # ---------------------------------------------------------------- 1. 行数与覆盖
-check_eq "t1 授权行总数 = 2178，且每个角色 198 行" "11 198" \
+check_eq "t1 授权行总数 = 2200，且每个角色 200 行" "11 200" \
     "$(one "SELECT CONCAT(COUNT(DISTINCT role_id), ' ', MAX(c)) FROM (
              SELECT role_id, COUNT(*) AS c FROM sys_role_permission
               WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x")" \
     "缺行在判定里等于 DENY，内置角色会突然失权"
 
-check_eq "FUNCTION 704 格无缺口（11 角色 × 64 功能码）" "704 11 64" \
+check_eq "FUNCTION 715 格无缺口（11 角色 × 65 功能码）" "715 11 65" \
     "$(one "SELECT CONCAT(COUNT(*), ' ', COUNT(DISTINCT role_id), ' ', COUNT(DISTINCT subject_code))
               FROM sys_role_permission
              WHERE tenant_id = ${TENANT_ID} AND subject_type = 'FUNCTION'")" \
@@ -179,14 +179,14 @@ MENU_BAD="$(one "${EXPAND_PAGES}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'
            AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN ov.access
                                 ELSE COALESCE(e.access, 'ALLOW') END")"
-check_eq "MENU 451 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
+check_eq "MENU 462 格逐格 == max(绑定功能码)，不符 = 0" 0 "${MENU_BAD}" \
     "页面档位必须由功能码推导（空 ⇒ ALLOW）：升级后旧 canAny 语义不能变"
 
 MENU_COMPARED="$(one "${EXPAND_PAGES}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'MENU'")"
-check_eq "MENU 实际比对了 396 格（451 − 55 空格），不是空跑" 396 "${MENU_COMPARED}" \
+check_eq "MENU 实际比对了 407 格（462 − 55 空格），不是空跑" 407 "${MENU_COMPARED}" \
     "比对数不足说明推导没跑：门禁会假绿"
 
 # ---------------------------------------------------------------- 3. ACTION 逐格
@@ -291,4 +291,4 @@ if (( PASS != TOTAL )); then
 fi
 report_counts
 printf '  \033[1;30mCANONICAL_HASH=%s\033[0m\n' "${SQL_HASH}"
-ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（451+990 格逐格等价，含 11 条覆盖例外）"
+ok "${SEGMENT}-seed-equivalence: ${PASS}/${TOTAL} 项通过（462+1023 格逐格等价，含 11 条覆盖例外）"

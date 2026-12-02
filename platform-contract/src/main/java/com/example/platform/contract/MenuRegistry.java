@@ -96,6 +96,11 @@ public final class MenuRegistry {
             // 而 retro:manage 是写口；两层功能码分开后，页面可见性与写能力才不互相绑架。
             new MenuPage("retrospectives", "协作", "项目复盘", "retrospective-list",
                     List.of("retro:view"), 40),
+            // r56 逾期中心（契约 §6）：同属「协作」组，排在「项目复盘」之后（sort 50）。
+            // 页面绑定功能码 attention:view —— 它是「能不能看这一页」的唯一开关；
+            // 提醒扫描不新增动作码（动作数保持 93），角色判定在服务层做 ADMIN/PMO。
+            new MenuPage("attention.center", "协作", "逾期中心", "attention-center",
+                    List.of("attention:view"), 50),
 
             // ---- 分析域 ----
             new MenuPage("qa.trace", "分析域", "追溯矩阵", "traceability",

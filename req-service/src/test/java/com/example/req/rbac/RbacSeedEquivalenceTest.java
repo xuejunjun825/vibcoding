@@ -194,7 +194,7 @@ class RbacSeedEquivalenceTest {
 
     @Test
     void totalRowsAreTwoThousandOneHundredSeventyEight() {
-        assertEquals(2178L, rowCount(),
+        assertEquals(2200L, rowCount(),
                 "11 roles × (64 functions + 41 pages + 93 actions) seeded rows per tenant");
     }
 

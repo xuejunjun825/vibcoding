@@ -98,3 +98,34 @@
 - B 门禁（`qa-attn`）：`scripts/attention-verify.sh` + `scripts/tests/attention/_lib.sh` + `Makefile` 目标。
 - C 前端（`fe-attn`）：`web/src/views/collab/AttentionCenterView.vue`（KPI + 类型/负责人/域筛选 + 清单 + 工作量表）+ nav/route + api。
 - D Lead：计数同步、全量门禁、截图、文档、提交与合回。
+
+## 11. 实现落地与集成裁决（2026-12-02，Lead）
+
+本节记录实现与契约的差异，以及集成期由门禁暴露、经裁决后的最终口径。
+
+### 11.1 数据与字段
+
+- **需求到期列名**：契约 §4 写的 `expected_date` 实为 `requirement.expected_delivery_date`（V1 建表即如此）。实现按真实列名，本条以 §11 为准。
+- **演示数据**：`DEMO-R-06` 与 `DEMO-D-04/06` 的到期日由 `DemoFixture.expectedDeliveryDate()` / `expectedFixDate()` 以「今天 −N 天」生成，**不写死日期**（否则夹具隔天失效）。`RTO-DEMO-1` 第 2 条措施在 r53 夹具里本就已逾期，无需改。行数不变：需求 13 / 缺陷 6 / 版本 2 / 迭代 2 / 复盘 2。
+- **`items.code` 合成规则**：需求/缺陷/发布单用自身 `code`；迭代用 `name`（`sprint` 无 code 列）；复盘措施用 `{retro.code}#{seq}`。
+- **`X-Project-Id`**：传 `project.id`（不是 code），与 r49 头语义一致。
+
+### 11.2 规则口径
+
+- **读权限**：`attention.center` 对**全员（本租户 11 个内置角色）开放**，数据按调用者可见范围（域 × 厂商 × 项目 × 组织）收窄；`dev1` 读 `summary` 返回 200 而不是 403。**写**（`POST /attention/reminder-scan`）仍限 PLATFORM_ADMIN / PMO，其他角色 403 `SCAN_FORBIDDEN`。← 门禁 S7-4 随之改为断言 200。
+- **提醒**：`type = 'ATTENTION_OVERDUE'`，收件人 = 逾期对象的负责人；「每人每天一条」的判重键用 `biz_id = userId` + 当天。手工扫描一次写一条 `ATTENTION_REMINDER_SCAN` 审计；定时任务按租户各写一条。
+- **workload 合计**：`sum(overdueCount)` 只统计「有负责人的逾期对象」，因此**必然 ≤ `summary.total`**（未指派对象不进工作量），契约 §5 R3 的「相等」按此修正为「1 ≤ sum ≤ total」。
+- **验收日期稳定性**：`DEMO-SPRINT-1` 的区间是固定日期（11-20 ~ 12-10），过期后「迭代逾期 0 条」会自然变化；门禁 S1-5 因此只钉**演示基线**（需求 1 / 缺陷 2 / 复盘措施 1），迭代/发布单那两格按 0 断言，日期越界时按需调整演示夹具。
+- **已取消/已合并需求、SUCCESS/ROLLED_BACK 发布单**：目前仍可能判为逾期（终态集只含各自 `CLOSED` / `EXECUTED|FAILED`），列为已知边界，下一轮在 `AttentionOverdueCatalog.Type` 单点扩展。
+
+### 11.3 门禁自身修掉的 7 处
+
+S1-5 未先取 summary（读到 items 体的 `.byType`）、S4-2 把门禁自造夹具算进厂商交集（改为只看 `DEMO-` 演示对象）、S5-1/S5-3/S6-3 用阈值文案做**字符串等值**比较（改为先算 `ok` 再等值比较）、S5-5 断言 `sum == total` 不成立（改为区间断言）、S7-4 期望 403 与「读对全员开放」相悖（改为 200）。最终 `attention-verify` **54/54**。
+
+### 11.4 已知边界（本轮不做）
+
+1. `summary` 未提供「最久逾期天数 / 本周新增 / 待处理工时」三个 KPI（前端分别用清单首行、`—` 与 workload 兜底）；「本周新增」需要事件快照，schema 没有。
+2. `items.type` 仍是单值参数，多选类型由前端逐类请求合并（≤100/类）。
+3. `items` 不支持 `minOverdueDays`，前端只做当前页过滤。
+4. 无 `GET /attention/facets`：负责人/域下拉由前端从 items 前 100 条聚合，超 100 条时选项不全。
+5. `task` 无 `project_id`，按项目收窄 workload 走 `requirement` 反查。
