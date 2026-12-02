@@ -47,19 +47,26 @@ public class RequirementController {
     private final AuditService auditService;
     private final RequirementDomainValidator domainValidator;
     private final WbsEstimateService estimateService;
+    /**
+     * 自定义字段（r50）：列表/导出的 {@code cf_*} 参数在这里解析成 SQL 片段，导出表头取生效集。
+     * 解析只做一次、两个出口共用（{@link #customFilters}），避免「列表能筛、导出不能」。
+     */
+    private final com.example.req.customfield.CustomFieldService customFieldService;
 
     public RequirementController(RequirementService requirementService,
                                  RequirementPoolQuery poolQuery,
                                  RequirementExport export,
                                  AuditService auditService,
                                  RequirementDomainValidator domainValidator,
-                                 WbsEstimateService estimateService) {
+                                 WbsEstimateService estimateService,
+                                 com.example.req.customfield.CustomFieldService customFieldService) {
         this.requirementService = requirementService;
         this.poolQuery = poolQuery;
         this.export = export;
         this.auditService = auditService;
         this.domainValidator = domainValidator;
         this.estimateService = estimateService;
+        this.customFieldService = customFieldService;
     }
 
     @GetMapping
@@ -77,14 +84,20 @@ public class RequirementController {
                            @RequestParam(required = false) LocalDate dateTo,
                            @RequestParam(required = false, defaultValue = "flat") String view,
                            @RequestParam(required = false) Boolean overdue,
-                           @RequestParam(required = false) Long projectId,
+                           @RequestParam(required = false) String projectId,
                            @RequestParam(required = false) Long productId,
                            @RequestParam(required = false) Long moduleId,
                            @RequestParam(defaultValue = "1") int page,
-                           @RequestParam(defaultValue = "20") int size) {
+                           @RequestParam(defaultValue = "20") int size,
+                           // 契约 §4：cf_<code> / cf_<code>__in / __gte / __lte 是动态参数名，
+                           // 无法逐个声明成 @RequestParam，这里整表收下再交给服务层解析
+                           // （未知 code → 400 FIELD_NOT_FOUND 也在那里判定）。
+                           @RequestParam Map<String, String> allParams) {
+        Long projectKey = customFieldService.resolveProjectKey(projectId);
         return poolQuery.page(new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
                 status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, page, size,
-                projectId, productId, moduleId));
+                projectKey, productId, moduleId,
+                customFilters(projectKey, allParams)));
     }
 
     @GetMapping("/search")
@@ -204,13 +217,19 @@ public class RequirementController {
             @RequestParam(required = false) LocalDate dateTo,
             @RequestParam(required = false, defaultValue = "flat") String view,
             @RequestParam(required = false) Boolean overdue,
-            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) String projectId,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long moduleId,
+            @RequestParam Map<String, String> allParams,
             HttpServletResponse response) throws IOException {
+        Long projectKey = customFieldService.resolveProjectKey(projectId);
         PoolFilter filter = new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
                 status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, 20,
-                projectId, productId, moduleId);
+                projectKey, productId, moduleId,
+                customFilters(projectKey, allParams));
+        // 导出列 = 同一筛选口径下的生效集（契约 §5 R8：导出列顺序 === sortNo）。
+        List<com.example.req.customfield.CustomFieldViews.DefView> customFieldDefs =
+                customFieldService.effective(RequirementService.BIZ_TYPE, projectId);
         long tenantId = TenantContext.require().tenantId();
         long total = poolQuery.count(filter);
 
@@ -223,7 +242,7 @@ public class RequirementController {
         // X-Export-Total（D-12：100077 行时静默少 77 行，AC-11 的等式不成立）。
         PrintWriter writer = response.getWriter();
         writer.println(export.watermark(tenantId, total, filter));
-        export.writeHeader(writer);
+        export.writeHeader(writer, customFieldDefs);
         long afterId = 0;
         long written = 0;
         while (true) {
@@ -231,7 +250,7 @@ public class RequirementController {
             if (batch.isEmpty()) {
                 break;
             }
-            export.writeRows(writer, batch);
+            export.writeRows(writer, batch, customFieldDefs);
             afterId = batch.get(batch.size() - 1).id();
             written += batch.size();
             writer.flush();
@@ -245,6 +264,13 @@ public class RequirementController {
     }
 
     private static final int EXPORT_BATCH = 1000;
+
+    /** {@code cf_*} → 生效集上的筛选条件；无 cf_ 参数时返回空列表（不产生任何 SQL）。 */
+    private List<com.example.req.customfield.CustomFieldFilters.Filter> customFilters(
+            Long projectKey, Map<String, String> allParams) {
+        return customFieldService.resolveFilters(RequirementService.BIZ_TYPE,
+                projectKey == null ? null : String.valueOf(projectKey), allParams);
+    }
 
     private void rejectStatus(Map<String, Object> extra) {
         if (extra != null && extra.containsKey("status")) {

@@ -1,6 +1,8 @@
 package com.example.req.requirement;
 
 import com.example.platform.common.scope.ScopedJdbc;
+import com.example.req.customfield.CustomFieldFilters;
+import com.example.req.customfield.CustomFieldQuery;
 import com.example.req.requirement.RequirementViews.Page;
 import com.example.req.requirement.RequirementViews.Rollup;
 import com.example.req.requirement.RequirementViews.View;
@@ -63,6 +65,13 @@ public class RequirementPoolQuery {
     /** 三对展示名的批量端口（r49）：整页一次 join，禁止按行补查。 */
     private com.example.req.project.RequirementProjectRefQuery projectRefs;
 
+    /**
+     * 自定义字段的批量读路径（r50）：整页一条 {@code IN}，与详情/导出同一个
+     * {@link CustomFieldQuery#valuesByBizIds}。setter 注入的理由同 r47/r49：四参构造被既有单测
+     * 直接 new，未注入时视图里的 {@code customFields} 退化成空 Map。
+     */
+    private CustomFieldQuery customFields;
+
     public RequirementPoolQuery(ScopedJdbc jdbc, RequirementStateMachine stateMachine,
                                 RequirementService requirementService,
                                 RequirementTagQuery tagQuery) {
@@ -87,9 +96,14 @@ public class RequirementPoolQuery {
         this.projectRefs = projectRefs;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCustomFields(CustomFieldQuery customFields) {
+        this.customFields = customFields;
+    }
+
     public Page<View> page(PoolFilter filter) {
         Map<String, Object> params = params(filter);
-        String where = where();
+        String where = where(filter);
         long total = jdbc.count("SELECT COUNT(*) FROM requirement r WHERE " + where, params);
 
         if (total == 0 || filter.offset() >= total) {
@@ -109,13 +123,15 @@ public class RequirementPoolQuery {
         Map<Long, List<RequirementViews.TagView>> tags = tagsByRow(rows);
         Map<Long, RequirementFollowQuery.Stats> follows = followsByRow(rows);
         Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refs = refsByRow(rows);
+        Map<Long, Map<String, Object>> customFieldsByRow = customFieldsByRow(rows);
         List<View> items = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = Rows.toLong(Rows.object(row, "id"));
             items.add(toView(row, rollups.get(id), actions.getOrDefault(id, List.of()),
                     tags.getOrDefault(id, List.of()),
                     follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY),
-                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
+                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY),
+                    customFieldsByRow.getOrDefault(id, Map.of())));
         }
         return new Page<>(items, total, filter.page(), filter.size());
     }
@@ -130,7 +146,8 @@ public class RequirementPoolQuery {
                     filter.releaseId(), filter.ownerId(), filter.priority(), filter.status(),
                     filter.domainId(), filter.vendorId(), filter.orgId(), filter.dateFrom(),
                     filter.dateTo(), filter.view(), filter.overdue(), pageNo, size,
-                    filter.projectId(), filter.productId(), filter.moduleId());
+                    filter.projectId(), filter.productId(), filter.moduleId(),
+                    filter.customFilters());
             Page<View> page = page(slice);
             out.addAll(page.items());
             if (page.items().size() < size || out.size() >= page.total()) {
@@ -143,7 +160,7 @@ public class RequirementPoolQuery {
 
     /** 导出行数校验用：与 page() 完全同一 WHERE，避免两次口径漂移。 */
     public long count(PoolFilter filter) {
-        return jdbc.count("SELECT COUNT(*) FROM requirement r WHERE " + where(), params(filter));
+        return jdbc.count("SELECT COUNT(*) FROM requirement r WHERE " + where(filter), params(filter));
     }
 
     /**
@@ -158,20 +175,22 @@ public class RequirementPoolQuery {
         params.put("afterId", afterId);
         params.put("limit", Math.min(Math.max(limit, 1), 5000));
         List<Map<String, Object>> rows = jdbc.list(
-                "SELECT " + COLUMNS + " FROM requirement r WHERE " + where()
+                "SELECT " + COLUMNS + " FROM requirement r WHERE " + where(filter)
                         + " AND r.id > :afterId ORDER BY r.id LIMIT :limit",
                 params);
         Map<Long, List<String>> actions = actionsByRow(rows);
         Map<Long, List<RequirementViews.TagView>> tags = tagsByRow(rows);
         Map<Long, RequirementFollowQuery.Stats> follows = followsByRow(rows);
         Map<Long, com.example.req.project.RequirementProjectRefQuery.Ref> refs = refsByRow(rows);
+        Map<Long, Map<String, Object>> customFieldsByRow = customFieldsByRow(rows);
         List<View> items = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             Long id = Rows.toLong(Rows.object(row, "id"));
             items.add(toView(row, null, actions.getOrDefault(id, List.of()),
                     tags.getOrDefault(id, List.of()),
                     follows.getOrDefault(id, RequirementFollowQuery.Stats.EMPTY),
-                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY)));
+                    refs.getOrDefault(id, com.example.req.project.RequirementProjectRefQuery.Ref.EMPTY),
+                    customFieldsByRow.getOrDefault(id, Map.of())));
         }
         return items;
     }
@@ -232,7 +251,7 @@ public class RequirementPoolQuery {
         return result;
     }
 
-    private String where() {
+    private String where(PoolFilter filter) {
         String sql = """
                 1 = 1
                 AND /*scope:r*/
@@ -259,7 +278,10 @@ public class RequirementPoolQuery {
         // 项目级隔离（r49）接在最后：与上面所有条件 AND，替换不了任何一个。
         // 管理者得到「:__projRestricted = FALSE」恒真；非管理者得到
         // 「未挂项目 OR 我参与的活跃项目」——空集合时只剩未挂项目的行。
-        return sql + projectPredicate();
+        //
+        // r50 自定义字段筛选接在最后：每个 {@code cf_<code>} 一段 AND EXISTS 半连接，
+        // 与上面所有条件 AND 叠加，替换不了任何一个；没有 cf_ 参数时拼出空串。
+        return sql + projectPredicate() + CustomFieldFilters.sql(filter.customFilters(), "r");
     }
 
     private String projectPredicate() {
@@ -287,7 +309,30 @@ public class RequirementPoolQuery {
         if (projectScope != null) {
             projectScope.bind(projectScope.filter(), params);
         }
+        CustomFieldFilters.bind(filter.customFilters(), "REQUIREMENT", params);
         return params;
+    }
+
+    /**
+     * 整页自定义字段值一次取回（r50）：一条 {@code IN}，禁止按行回查。
+     *
+     * <p>与详情/导出同源（{@link CustomFieldQuery#valuesByBizIds}）：契约 §5 R8 要求四个出口
+     * 逐字一致，各写一套拼装必然分叉。</p>
+     */
+    private Map<Long, Map<String, Object>> customFieldsByRow(List<Map<String, Object>> rows) {
+        if (customFields == null || rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Long id = Rows.toLong(Rows.object(row, "id"));
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return customFields.valuesByBizIds(
+                com.example.platform.common.tenant.TenantContext.require().tenantId(),
+                RequirementService.BIZ_TYPE, ids);
     }
 
     /**
@@ -339,7 +384,8 @@ public class RequirementPoolQuery {
 
     View toView(Map<String, Object> row, Rollup rollup, List<String> allowedActions,
                 List<RequirementViews.TagView> tags, RequirementFollowQuery.Stats follow,
-                com.example.req.project.RequirementProjectRefQuery.Ref ref) {
+                com.example.req.project.RequirementProjectRefQuery.Ref ref,
+                Map<String, Object> customFields) {
         Long id = Rows.toLong(Rows.object(row, "id"));
         String type = Rows.str(row, "type");
         String status = Rows.str(row, "status");
@@ -367,6 +413,6 @@ public class RequirementPoolQuery {
                 ref.projectCode(), ref.projectName(),
                 Rows.toLong(Rows.object(row, "product_id")), ref.productName(),
                 Rows.toLong(Rows.object(row, "module_id")), ref.moduleName(),
-                tags);
+                customFields, tags);
     }
 }

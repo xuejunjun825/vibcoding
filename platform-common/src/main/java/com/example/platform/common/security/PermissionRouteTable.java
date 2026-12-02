@@ -221,6 +221,20 @@ public final class PermissionRouteTable {
         rules.add(rule("PUT", "^/projects/\\d+/products$",
                 action("admin.projects", "project.action.manage")));
 
+        // r50 自定义字段。两组路径必须落在下面的 `^/requirements.*$` 兜底之前——
+        // /custom-fields/values 不属于需求前缀，但 /admin/custom-fields 与需求池同属 req 服务，
+        // 若被兜底规则接住会变成「有 req.pool 就能改字段定义」。
+        //   写：custom_field.manage（挂 org:manage → 只有 PLATFORM_ADMIN / PMO 持有）
+        //   读/写值：req.pool 页面权限（与 PUT /requirements/{id} 同一种收口——页级放行、
+        //       行级可写性由服务层按需求当前状态再判一次）。需求表单要渲染字段，凡是能提报
+        //       需求的人都得读得到（同 r49 /products 的理由）。
+        //   注意：req.action.* 的取值域是状态机动作码（submit/close/...），没有 "update"，
+        //       所以值写入这里不能用 action(...) 声明，否则注册表一致性校验会报未知动作。
+        rules.add(rule(null, "^/admin/custom-fields.*$",
+                action("admin.custom-fields", "customfield.action.manage")));
+        rules.add(rule("GET", "^/custom-fields/(effective|values)$", page("req.pool")));
+        rules.add(rule("PUT", "^/custom-fields/values$", page("req.pool")));
+
         rules.add(rule("GET", "^/projects.*$", page("pdr.review", "req.pool")));
         rules.add(rule(null, "^/projects.*$",
                 action("pdr.review", "req.action.pdr_review_start")));

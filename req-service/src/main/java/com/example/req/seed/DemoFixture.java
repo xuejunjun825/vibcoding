@@ -264,6 +264,10 @@ public final class DemoFixture {
      * 序列里，否则 {@code counts()} 的残留计数与这里的删除范围会各说一套。</p>
      */
     public static final List<TableReset> DELETE_ORDER = List.of(
+            // r50 自定义字段：值表在前（无 FK，靠这里的顺序保证语义上的级联），
+            // 定义表在后。两表都只有 tenant_id，直接整表清。
+            TableReset.purge("custom_field_value"),
+            TableReset.purge("custom_field_def"),
             TableReset.purge("test_case_review"),
             TableReset.purge("report_signoff"),
             TableReset.purge("test_report_version"),

@@ -217,7 +217,13 @@ public final class ActionRegistry {
             // r49：项目主数据写动作（项目组/产品/模块/项目×产品）。highRisk=false，
             // 理由同 r39 —— HIGH_RISK 是 r18 冻结的三条语义，新增会改变 s1 的高危断言口径。
             action("project.action.manage", "admin.projects", "维护项目主数据",
-                    "project:manage"));
+                    "project:manage"),
+            // r50：自定义字段的写动作（建/改/删定义）。挂 org:manage：PLATFORM_ADMIN 由
+            // catch-all 持有，PMO 由 RbacSeeder 的动作级 ALLOW 覆盖显式放行（矩阵里 PMO 没有
+            // org:manage，硬加会连带点亮组织/用户/角色/厂商四张管理页），DEV/QA/VENDOR_PM
+            // 在矩阵里本来就是 DENY，不需要额外增加矩阵行。highRisk=false，理由同 r39/r49。
+            action("customfield.action.manage", "admin.custom-fields", "维护自定义字段",
+                    "org:manage"));
 
     private ActionRegistry() {
     }

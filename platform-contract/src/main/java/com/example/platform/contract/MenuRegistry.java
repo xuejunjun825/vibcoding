@@ -137,7 +137,11 @@ public final class MenuRegistry {
             // r49 四级项目模型：项目组/产品/模块的主数据维护页。sort 取 110，排在 admin.audit(100)
             // 之后，避免打乱既有页在「设置」组里的顺序（前端按 sort 升序渲染）。
             new MenuPage("admin.projects", "设置", "项目管理", "admin-projects",
-                    List.of("project:manage"), 110));
+                    List.of("project:manage"), 110),
+            // r50 自定义字段：字段定义是租户级主数据，页面挂在「设置」组。
+            // 功能码复用 org:manage（契约 §6：不新增功能码），sort 120 排在 admin.projects 之后。
+            new MenuPage("admin.custom-fields", "设置", "自定义字段", "admin-custom-fields",
+                    List.of("org:manage"), 120));
 
     private MenuRegistry() {
     }

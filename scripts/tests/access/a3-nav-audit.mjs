@@ -25,11 +25,11 @@ const WEB = path.join(ROOT, 'web/src')
 
 // ---------------------------------------------------------------- 基线
 // R1 的条目数基线：r13（分析域四页）落盘后侧栏 33 → 36；r18 增「角色与权限」
-// （admin.roles 页面）→ 37；r39 增「自动化规则」（automation.rules 页面）→ 38；r49 增
-// 「评审中心」（pdr.review 页面）→ 39，顶栏 8 不变。
+// （admin.roles 页面）→ 37；r40 增「自动化规则」（automation.rules 页面）→ 38；r49 增
+// 「评审中心」（pdr.review 页面）→ 40，顶栏 8 不变。
 // 新增入口时只改这一处数字，规则本身不放松：入口的 pageCode 必须在 MenuRegistry 里登记
 // （R2/R3/R10 会逐条核对），数字只是让「悄悄多一条入口」必须先被看见一次。
-const SIDEBAR_BASELINE = 40
+const SIDEBAR_BASELINE = 41
 const TOP_BASELINE = 8
 
 // ---------------------------------------------------------------- 通用解析
@@ -408,11 +408,11 @@ export function runAudit({ quiet = false } = {}) {
     const extraInNav = [...declared].filter((c) => !menuSet.has(c))
     const dupes = [...declared].filter((c) => navPageCodes.filter((x) => x === c).length > 1)
     const blankBad = blank.filter((it) => !it.label.includes('通知'))
-    if (menuPages.length !== 39) {
-      bad('R10', `MenuRegistry 应有 39 个页面码，实际 ${menuPages.length}`,
+    if (menuPages.length !== 40) {
+      bad('R10', `MenuRegistry 应有 40 个页面码，实际 ${menuPages.length}`,
         '页面码是授权主体（TECHNICAL §10.1）：增删页面必须同步 seed 与 s1 三向比对')
     } else if (missingInNav.length === 0 && extraInNav.length === 0 && dupes.length === 0 && blankBad.length === 0) {
-      ok('R10', `nav 的 39 个 pageCode 与 MenuRegistry 逐字一致（空码仅「通知中心」${blank.length} 条）`)
+      ok('R10', `nav 的 40 个 pageCode 与 MenuRegistry 逐字一致（空码仅「通知中心」${blank.length} 条）`)
     } else {
       bad('R10',
         `页面码漂移：未进 nav=[${missingInNav.join(',')}] nav 多出=[${extraInNav.join(',')}] 重复=[${dupes.join(',')}] 意外空码=[${blankBad.map((it) => it.label).join(',')}]`,

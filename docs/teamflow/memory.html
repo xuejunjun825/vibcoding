@@ -824,6 +824,35 @@ camelCase、方向恒「基线→对照」，无差异返回三空数组非
 <strong>25</strong>。<strong>执行方式</strong>：TeamFlow 宿主
 <code>subagents</code> 注册表为空导致 <code>teamflow_start</code>
 恒失败，本轮由 Agent Teams（子代理）离线执行，Lead 复验与提交。</p></li>
+<li><p>项目组 / 项目 / 产品 / 模块 +
+项目级隔离（r49，2026-12-01）：把「项目组→项目→（项目×产品多对多）→模块」立成主数据，产品<strong>跨项目共享</strong>（业务方拍板），需求同时挂项目（隔离口径）与产品+模块（归属口径）。<code>X-Project-Id</code>
+由 <code>ProjectHeaderInterceptor</code> 解析、<code>ProjectScope</code>
+三档过滤（带头→该项目；<code>PLATFORM_ADMIN</code>/<code>project:manage</code>
+不受限；否则「我参与的活跃项目」），SQL 叠加
+<code>project_id IS NULL OR project_id IN (:__projIds)</code>（空集合写
+<code>0L</code> 防 <code>IN ()</code>）。R1 列表不可见 / R2 详情 404 /
+R4 产品须在项目启用 <code>PRODUCT_NOT_IN_PROJECT</code> / R5 模块属产品
+<code>MODULE_MISMATCH</code> / R6 越权头 403
+<code>PROJECT_FORBIDDEN</code> / R7 与 domain·vendor·org 过滤 AND
+叠加。新建项目支持
+<code>groupId/line/vendorId/startDate/endDate</code>（<code>VENDOR_REQUIRED</code>/<code>INVALID_LINE</code>/<code>GROUP_NOT_FOUND</code>/<code>VENDOR_NOT_FOUND</code>/<code>INVALID_DATE_RANGE</code>，<code>line=SELF</code>
+自动清 vendor，PUT 校验按「改完之后」）。计数：页
+<strong>39</strong>、功能码 <strong>62</strong>、动作
+<strong>85</strong>、每角色 <strong>186</strong>、授权
+<strong>2046</strong>、ACTION 格 <strong>935</strong>、FUNCTION 格
+<strong>682</strong>、Flyway <strong>25</strong>。演示：项目组 2 / 项目
+3（ORD·INV SELF + VEN-A VENDOR）/产品 3/模块 8/需求 13（ORD 11 + VEN-A
+2）；<strong><code>vendor1</code> 是 PRJ-ORD 成员故可见 3
+条，<code>vpm1</code> 只见 VEN-A 2
+条</strong>——项目成员关系让同厂商两角色不再等价，<code>negative</code>
+的「同厂商同范围」判据已改为「VENDOR_PM ⊆ 同厂商 PMO 且 &gt;0」。门禁
+<code>make project-model-verify</code> <strong>36</strong> 条（含 3
+条负向自检 + 3 个端到端变异）；单测
+<strong>521</strong>。遗留：<code>sprint/task/defect/release</code> 尚无
+<code>project_id</code>（只做成员校验不过滤）；<code>/products</code>
+数组 vs <code>/project-groups</code> 分页不一致；成员端点缺
+<code>@PreAuthorize</code>；演示项目 id 每次 reset 漂移（按 code
+现查）。</p></li>
 <li><p>网关非 ASCII 查询（r42，2026-11-23）：<strong>根因不是 SCG/Spring
 版本不兼容</strong>——<code>mvn package</code> 的 jar
 插件在服务运行时<strong>就地截断写</strong>同一 inode 的
@@ -884,22 +913,55 @@ fail-closed，<strong>禁止</strong>
 id="已解决20261108-r1-修复轮实测复核勿按旧结论排障">已解决（20261108-r1
 修复轮实测复核，勿按旧结论排障）</h2>
 <ul>
-<li><code>make dev-down</code> 实测
+<li><p><code>make dev-down</code> 实测
 <strong>4–5s</strong>（≤10s）：两个模块已设
 <code>spring.cloud.nacos.discovery.graceful-shutdown-wait-time: 0</code>，不再有
-SCA 默认 10s × 2 的等待。</li>
-<li>停掉 demo-service 后网关<strong>首个非 200 即 503</strong>（固定
+SCA 默认 10s × 2 的等待。</p></li>
+<li><p>停掉 demo-service 后网关<strong>首个非 200 即 503</strong>（固定
 JSON
 <code>downstream instance unreachable</code>）：<code>ApiGatewayApplication.connectRefusedIs503</code>
 同时映射 <code>ConnectException</code> 与
-<code>PrematureCloseException</code>；重启恢复实测 2–17s（≤60s）。</li>
-<li><code>make dev-up</code> <strong>可重入</strong>：环境 READY 时重跑
-exit 0 + <code>READY</code>（阶段 0 识别本项目 PID），不再需要先
-<code>make dev-down</code>。</li>
-<li>回归防线：<code>make lint</code>（<code>scripts/tests/lint.sh</code>）用
+<code>PrematureCloseException</code>；重启恢复实测
+2–17s（≤60s）。</p></li>
+<li><p><code>make dev-up</code> <strong>可重入</strong>：环境 READY
+时重跑 exit 0 + <code>READY</code>（阶段 0 识别本项目 PID），不再需要先
+<code>make dev-down</code>。</p></li>
+<li><p>回归防线：<code>make lint</code>（<code>scripts/tests/lint.sh</code>）用
 9 条静态/实测断言锁住上述缺陷类（<code>${VAR}</code>
 插值、公共函数单点、错误提示、文档一致性），<code>make test</code>
-已包含它。</li>
+已包含它。</p></li>
+<li><p>自定义字段体系（r50，2026-12-01）：<code>custom_field_def</code>
++ <code>custom_field_value</code>（V26），6 种
+bizType（REQUIREMENT/DEFECT/TASK/TEST_CASE/RELEASE/DEPLOY_ORDER）× 7 种
+valueType；定义可租户级或项目级，<code>scope_key = IFNULL(scope_project_id,0)</code>
+进唯一键（否则项目级覆盖租户级会撞
+<code>uk_cfd_code</code>）；值落列按类型分（TEXT/TEXTAREA/SELECT/USER→<code>value_text</code>、NUMBER→<code>value_number</code>、DATE→<code>value_date</code>、MULTI_SELECT→<code>value_json</code>）。接口：<code>/admin/custom-fields</code>
+CRUD、<code>/custom-fields/effective</code>、<code>/custom-fields/values</code>（全量替换语义：请求体缺省=清空）。同源：列表
+<code>customFields</code> 批量一次查（无
+N+1）、详情、<code>export.csv</code> 末尾列、版本详情；筛选
+<code>cf_&lt;code&gt;</code>/<code>__in</code>/<code>__gte/__lte</code>
+走
+SQL。校验码：<code>INVALID_BIZ_TYPE</code>/<code>INVALID_FIELD_TYPE</code>/<code>INVALID_OPTIONS</code>/<code>INVALID_FIELD_CODE</code>/<code>DUPLICATE_FIELD_CODE</code>/<code>IMMUTABLE_FIELD_PROPERTY</code>/<code>FIELD_REQUIRED</code>/<code>FIELD_TYPE_MISMATCH</code>/<code>FIELD_OPTION_INVALID</code>/<code>FIELD_USER_NOT_FOUND</code>/<code>FIELD_DISABLED</code>/<code>FIELD_NOT_FOUND</code>。计数：页
+<strong>40</strong>、功能码 <strong>62</strong>、动作
+<strong>86</strong>、每角色 <strong>188</strong>、授权
+<strong>2068</strong>、ACTION 格 <strong>946</strong>、MENU 格
+<strong>440</strong>、Flyway <strong>26</strong>；新动作码是
+<code>customfield.action.manage</code>（不是
+<code>custom_field.manage</code>），PMO 的 ALLOW 走
+<code>RbacSeeder</code> 覆盖而不是改
+<code>PermissionMatrix</code>（否则连带点亮 4
+个管理页）。两条教训：①<strong>演示字段一律非必填</strong>——<code>required=1</code>
+会拦掉所有脚本创建的演示/夹具需求
+submit（<code>platform-verify</code>/<code>negative</code>/<code>gate-order</code>
+齐红，报
+<code>FIELD_REQUIRED 必填自定义字段为空：成本中心</code>），必填语义改由门禁自建定义证明（S3-3/S6）；②自定义字段两张表不带域/厂商/组织列，仓库层用
+JPA（方法名带 TenantId）+ <code>SysDb</code> 而非
+<code>ScopedJdbc</code>（SELF 档会 <code>1 = 0</code>
+让表单整片消失）。门禁 <code>make custom-field-verify</code>
+<strong>46</strong> 条 + <code>--static-only</code> 17 条；单测
+<strong>598</strong>。遗留：<code>__ne</code>/<code>contains</code>
+操作符未实现（前端已禁用）；USER 值按字符串提交；MULTI_SELECT
+默认值用逗号串。</p></li>
 </ul>
 <h2 id="文档位置">文档位置</h2>
 <ul>

@@ -61,6 +61,12 @@ id="toc-412-需求池运营相似提示--我也需要--合并重复r47-新增">4
 <li><a href="#411-产品需求评审--厂商工时评估r46-新增评审中心"
 id="toc-411-产品需求评审--厂商工时评估r46-新增评审中心">4.11
 产品需求评审 + 厂商工时评估（r46 新增，评审中心）</a></li>
+<li><a href="#414-项目组--项目--产品--模块-与项目级隔离r49-新增"
+id="toc-414-项目组--项目--产品--模块-与项目级隔离r49-新增">4.14 项目组 /
+项目 / 产品 / 模块 与项目级隔离（r49 新增）</a></li>
+<li><a href="#415-自定义字段体系r50-新增"
+id="toc-415-自定义字段体系r50-新增">4.15 自定义字段体系（r50
+新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1338,4 +1344,94 @@ chip（通过/需修改/待评）、按人分组的意见（每条带分类徽�
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> pdr-verify                                 <span class="co"># 6 段 66 条：顺序门/评审/换厂商/附件/统计/多条意见转任务</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/pdr-flow-verify.sh <span class="at">--dry-run</span>       <span class="co"># 免栈只打印断言清单</span></span></code></pre></div>
 <p>截图：<code>docs/teamflow/demo-shots/pdr-1-review-center.png</code>、<code>pdr-2-review-detail.png</code>、<code>pdr-3-requirement-tab.png</code>。</p>
+<h2 id="414-项目组--项目--产品--模块-与项目级隔离r49-新增">4.14 项目组 /
+项目 / 产品 / 模块 与项目级隔离（r49 新增）</h2>
+<p><strong>角色与入口</strong>：<code>admin</code>/<code>tl1</code>（PMO）→
+设置 → <strong>项目与产品</strong>（<code>/admin/projects</code>，功能码
+<code>project:manage</code>、动作
+<code>project.action.manage</code>）。业务方/研发/测试不建主数据，只用「顶部项目切换器」选项目看数据。</p>
+<p><strong>演示数据</strong>（<code>make platform-demo-reset</code>
+之后）：项目组 2（<code>PG-SUPPLY</code> 供应链平台组 /
+<code>PG-DIGITAL</code> 数字化组）、项目 3（<code>PRJ-ORD</code>
+订单中台 SELF / <code>PRJ-INV</code> 库存优化 SELF /
+<code>PRJ-VEN-A</code> 供应商门户 VENDOR=VEN-A）、产品
+3（<code>PRD-TRADE</code> / <code>PRD-STOCK</code> /
+<code>PRD-PORTAL</code>）、模块 8、需求 13 条（<code>PRJ-ORD</code> 11 +
+<code>PRJ-VEN-A</code> 2）。</p>
+<p><strong>四步脚本</strong>（约 4 分钟）：</p>
+<ol type="1">
+<li><strong>建主数据</strong>：<code>POST /projects</code> 带
+<code>groupId/line/vendorId/startDate/endDate</code> → 201 且回
+<code>groupName/vendorName</code>；<code>line=VENDOR</code> 缺
+<code>vendorId</code> → 400
+<code>VENDOR_REQUIRED</code>；<code>line=SELF</code> 带
+<code>vendorId</code> 会被置 NULL；<code>startDate&gt;endDate</code> →
+400 <code>INVALID_DATE_RANGE</code>。</li>
+<li><strong>多对多</strong>：<code>PUT /projects/{id}/products {productIds}</code>
+全量替换；未启用的产品挂需求 → 400
+<code>PRODUCT_NOT_IN_PROJECT</code>；模块与产品不匹配 → 400
+<code>MODULE_MISMATCH</code>。</li>
+<li><strong>选项目看数据</strong>：<code>GET /projects/mine</code>
+列出「我参与的项目」；带 <code>X-Project-Id: &lt;id&gt;</code> 后
+<code>GET /requirements</code> 只剩该项目；非成员带头 → 403
+<code>PROJECT_FORBIDDEN</code>；非成员按 id 读 → 404。</li>
+<li><strong>四处同源</strong>：<code>projectId/projectCode/projectName/productId/productName/moduleId/moduleName</code>
+在列表、详情、<code>export.csv</code>、版本详情
+<code>requirements[]</code> 同字段同值。</li>
+</ol>
+<p><strong>现场可验证的边界</strong>：项目过滤与既有隔离<strong>叠加</strong>（AND）不是替换——<code>vendor1</code>
+同时是 <code>PRJ-ORD</code> 的 SME，所以可见 <strong>3</strong> 条（ORD
+1 + VEN-A 2），而 <code>vpm1</code> 只参与 <code>PRJ-VEN-A</code> 只见
+<strong>2</strong> 条、<code>vendor2</code> 0 条；<code>admin</code>/PMO
+不受项目限制；跨租户 404。</p>
+<p><strong>一条命令</strong>：<code>make project-model-verify</code>（36
+条，含 3 条负向自检 + 3 个端到端变异 + teardown 双口径残留 0）。</p>
+<h2 id="415-自定义字段体系r50-新增">4.15 自定义字段体系（r50 新增）</h2>
+<p><strong>角色与入口</strong>：<code>admin</code>/<code>tl1</code>（PMO）→
+设置 →
+<strong>自定义字段</strong>（<code>/admin/custom-fields</code>，功能码
+<code>org:manage</code>、动作
+<code>customfield.action.manage</code>）。业务方不用管定义，只在表单/详情里填与看。</p>
+<p><strong>演示数据</strong>（<code>make platform-demo-reset</code>
+之后）：REQUIREMENT 三个租户级字段 <code>cost_center</code>（成本中心
+TEXT，默认
+<code>CC-DEFAULT</code>）、<code>impact_systems</code>（影响系统
+MULTI_SELECT：ERP/WMS/CRM）、<code>go_live_window</code>（上线窗口
+DATE）；DEFECT 一个 <code>root_cause_type</code>（根因类型
+SELECT：CODE/CONFIG/DATA/ENV）；RELEASE 一个
+<code>release_train</code>（发布列车 TEXT）。共 5 条定义、15+ 条值。</p>
+<p><strong>四步脚本</strong>（约 3 分钟）：</p>
+<ol type="1">
+<li><strong>建定义</strong>：<code>POST /api/req/admin/custom-fields {bizType,code,name,valueType,required,options,sortNo}</code>
+→ 201；<code>code</code> 非法（必须
+<code>^[a-z][a-z0-9_]{1,47}$</code>）→ 400
+<code>INVALID_FIELD_CODE</code>；同 <code>bizType+scope</code> 重复 →
+409
+<code>DUPLICATE_FIELD_CODE</code>；<code>code/valueType/bizType</code>
+任一改动 → 400 <code>IMMUTABLE_FIELD_PROPERTY</code>。</li>
+<li><strong>填值</strong>：<code>PUT /api/req/custom-fields/values?bizType=REQUIREMENT&amp;bizId=&lt;id&gt; {values:{…}}</code>
+全量替换（请求体没出现的字段视为清空）；NUMBER 传 <code>abc</code> → 400
+<code>FIELD_TYPE_MISMATCH</code>；DATE 非 <code>YYYY-MM-DD</code>
+同理；SELECT 给不在选项里的值 → 400
+<code>FIELD_OPTION_INVALID</code>；USER 传不存在用户 → 400
+<code>FIELD_USER_NOT_FOUND</code>。</li>
+<li><strong>看与筛</strong>：需求详情「扩展信息」面板、列表「显示字段」下拉
++ 筛选
+chip（<code>cf_cost_center=CC-A</code>、<code>__in</code>、<code>__gte/__lte</code>）；未知
+code → 400 <code>FIELD_NOT_FOUND</code>；跨租户 404；范围外需求的值读写
+404（注意需求详情本身仍是 403
+<code>OUT_OF_SCOPE</code>，两套语义）。</li>
+<li><strong>导出与审批</strong>：<code>GET /requirements/export.csv</code>
+末尾追加自定义列（列头=code、顺序=sortNo、值与详情逐格相等）；发布单
+<code>submit</code> 前按 <code>bizType=RELEASE</code>
+的必填字段校验（未填 → 400 <code>FIELD_REQUIRED</code>，detail 带
+<code>fieldCode</code>，排在准入判定之前）。</li>
+</ol>
+<p><strong>现场可验证的边界</strong>：定义与值两张表不带域/厂商/组织列，值读写跟随业务对象自身的可见范围；<code>admin.custfields</code>
+面按角色判权（注意 <code>vendor1</code> 的角色码是
+<code>PMO</code>，因此它也能进这个管理页）。</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> custom-field-verify                        <span class="co"># S1–S8 共 46 条：定义校验/生效集/写读/列表与导出同源/筛选真值/必填拦截/隔离/自检</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/custom-field-verify.sh <span class="at">--dry-run</span>   <span class="co"># 免栈只打印 46 条清单</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/custom-field-verify.sh <span class="at">--static-only</span>   <span class="co"># 17 条静态自检</span></span></code></pre></div>
 </div></body></html>

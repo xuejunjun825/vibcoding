@@ -299,6 +299,55 @@ gate_approve_biz() {
     return 0
 }
 
+
+# 按生效集给业务对象补齐自定义字段值（r50 起「必填自定义字段」会拦 submit）。
+# 只填必填字段；未知类型跳过（不让夹具因能力演进变红）。
+# 用法：gate_fill_custom_fields REQUIREMENT <bizId>
+gate_fill_custom_fields() {
+    local biz_type="$1" biz_id="$2" payload=""
+    api_call GET "/api/req/custom-fields/effective?bizType=${biz_type}"
+    if [[ "$HTTP_CODE" != "200" ]]; then
+        # 能力未启用 / 路由未注册时不算失败：没有必填字段就不会拦 submit。
+        return 0
+    fi
+    payload="$(printf '%s' "$HTTP_BODY" | python3 -c '
+import json,sys,datetime
+try:
+    defs=json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+if not isinstance(defs,list):
+    sys.exit(0)
+vals={}
+for d in defs:
+    if not d.get("required") or not d.get("enabled",True):
+        continue
+    t=d.get("valueType"); code=d.get("code")
+    opts=[o.get("value") for o in (d.get("options") or []) if isinstance(o,dict) and o.get("value")]
+    dv=d.get("defaultValue")
+    if t in ("TEXT","TEXTAREA"):
+        vals[code]=dv if dv not in (None,"") else "GATE"
+    elif t=="NUMBER":
+        vals[code]=float(dv) if dv not in (None,"") else 1
+    elif t=="DATE":
+        vals[code]=dv if dv not in (None,"") else datetime.date.today().isoformat()
+    elif t=="SELECT":
+        vals[code]=dv if dv not in (None,"") else (opts[0] if opts else None)
+    elif t=="MULTI_SELECT":
+        vals[code]=[opts[0]] if opts else []
+    else:
+        continue
+print(json.dumps({"values":vals},ensure_ascii=False) if vals else "")
+' 2>/dev/null)"
+    [[ -z "$payload" ]] && return 0
+    api_call PUT "/api/req/custom-fields/values?bizType=${biz_type}&bizId=${biz_id}" "$payload"
+    if [[ "$HTTP_CODE" != "200" ]]; then
+        err "[gate] 补齐自定义字段失败（${biz_type}#${biz_id}，HTTP ${HTTP_CODE}）：$(printf '%s' "$HTTP_BODY" | head -c 200)"
+        return 1
+    fi
+    return 0
+}
+
 # 把一条 BUS 真实推到 POOLED：submit → 会签 → review_start → 会签 → GET 断言 POOLED。
 # POOLED 是 RequirementRules.REQUIRED_POOLED 的硬前置，PDR 必须挂在它下面。
 gate_pool_bus() {

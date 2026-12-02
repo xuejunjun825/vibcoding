@@ -39,12 +39,27 @@ class RbacSeedEquivalenceTest {
     }
 
     @Test
+    void seedMatchesMenuAccessFor() {
+        for (String role : PermissionMatrix.roles()) {
+            Set<String> allows = RbacSeeder.menuAllowOverrides(role);
+            for (MenuRegistry.MenuPage page : MenuRegistry.pages()) {
+                Access expected = allows.contains(page.code()) ? Access.ALLOW
+                        : max(role, page.functionCodes());
+                assertEquals(expected, RbacSeeder.menuAccessFor(role, page),
+                        "page " + page.code() + " for role " + role);
+            }
+        }
+    }
+
+    @Test
     void seedMatchesActionAccessFor() {
         for (String role : PermissionMatrix.roles()) {
-            Set<String> overrides = RbacSeeder.actionDenyOverrides(role);
+            Set<String> denies = RbacSeeder.actionDenyOverrides(role);
+            Set<String> allows = RbacSeeder.actionAllowOverrides(role);
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
-                Access expected = overrides.contains(action.code())
-                        ? Access.DENY : max(role, action.functionCodes());
+                Access expected = allows.contains(action.code()) ? Access.ALLOW
+                        : denies.contains(action.code()) ? Access.DENY
+                        : max(role, action.functionCodes());
                 Access actual = RbacSeeder.actionAccessFor(role, action);
                 assertEquals(expected, actual, "action " + action.code() + " for role " + role);
             }
@@ -58,7 +73,7 @@ class RbacSeedEquivalenceTest {
      * that notices before the seeded rows do.
      */
     @Test
-    void vendorPmCarriesFifteenRealActionOverrides() {
+    void vendorPmCarriesSixteenRealActionOverrides() {
         // r24 的 11 条是「派生会放行、所以必须显式拒绝」；r40 新增的 2 条变更动作当前派生就是
         // DENY（VENDOR_PM 没有 req:split/req:deliver），显式列出是防功能码表以后扩码时静默放行。
         // r48 的 release.action.baseline 派生是 ALLOW（VENDOR_PM 有 release:plan），属于第一类：
@@ -77,6 +92,8 @@ class RbacSeedEquivalenceTest {
         expected.add("req.action.change_apply");
         // r49：项目主数据维护。VENDOR_PM 没有 project:manage，派生本就 DENY；显式列出同样是防扩码。
         expected.add("project.action.manage");
+        // r50：自定义字段维护。同上——VENDOR_PM 没有 org:manage，派生 DENY，显式列出防扩码。
+        expected.add("customfield.action.manage");
         assertEquals(Set.copyOf(expected), RbacSeeder.actionDenyOverrides("VENDOR_PM"));
         for (String code : expected) {
             ActionRegistry.ActionDef action = ActionRegistry.actions().stream()
@@ -104,7 +121,9 @@ class RbacSeedEquivalenceTest {
         // ACTION 层是放行的（只收窄 DataScope），所以「非 PMO 不能重拍基线」必须落成显式 DENY。
         // r49：DEV 同时被显式拒绝 project.action.manage（派生本就 DENY——DEV 没有 project:manage，
         // 显式列出与 VENDOR_PM 同理，防功能码表以后扩码时静默放行）。
-        assertEquals(Set.of("release.action.baseline", "project.action.manage"),
+        // r50：自定义字段维护同样显式拒绝（DEV 没有 org:manage，派生 DENY；显式化防扩码）。
+        assertEquals(Set.of("release.action.baseline", "project.action.manage",
+                        "customfield.action.manage"),
                 RbacSeeder.actionDenyOverrides("DEV"));
         ActionRegistry.ActionDef baseline = ActionRegistry.actions().stream()
                 .filter(candidate -> candidate.code().equals("release.action.baseline"))
@@ -113,9 +132,21 @@ class RbacSeedEquivalenceTest {
                 "release:plan is RESTRICTED for DEV, which passes the ACTION layer unchecked");
         assertEquals(Access.DENY, RbacSeeder.actionAccessFor("DEV", baseline));
 
+        // r50：PMO 是第一个带 ALLOW 覆盖的角色。org:manage 在矩阵里只有 PLATFORM_ADMIN 持有，
+        // 而契约要求 PMO 也能维护自定义字段；把 org:manage 给 PMO 会连带点亮组织/用户/角色/厂商
+        // 四张管理页，所以只在动作层开口子——覆盖集合必须恰好是这一格，且派生侧仍是 DENY。
+        assertEquals(Set.of("customfield.action.manage"), RbacSeeder.actionAllowOverrides("PMO"));
+        ActionRegistry.ActionDef customField = ActionRegistry.actions().stream()
+                .filter(candidate -> candidate.code().equals("customfield.action.manage"))
+                .findFirst().orElseThrow();
+        assertEquals(Access.DENY, max("PMO", customField.functionCodes()),
+                "PMO does not hold org:manage, so the allowance cannot come from derivation");
+        assertEquals(Access.ALLOW, RbacSeeder.actionAccessFor("PMO", customField));
+
         // Nobody else carries overrides: the 9 pre-existing rows keep the pure max derivation.
         for (String role : PermissionMatrix.roles()) {
-            if ("VENDOR_PM".equals(role) || "SUB_BUSINESS_LEADER".equals(role) || "DEV".equals(role)) {
+            if ("VENDOR_PM".equals(role) || "SUB_BUSINESS_LEADER".equals(role) || "DEV".equals(role)
+                    || "PMO".equals(role)) {
                 continue;
             }
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
@@ -128,7 +159,7 @@ class RbacSeedEquivalenceTest {
                 .filter(action -> RbacSeeder.actionAccessFor("VENDOR_PM", action) == Access.ALLOW)
                 .count();
         assertEquals(9L, allowed,
-                "VENDOR_PM keeps 9 actions (85 − 15 overrides − 61 derived DENY; r49 denies project.action.manage)");
+                "VENDOR_PM keeps 9 actions (86 − 16 overrides − 61 derived DENY; r50 denies customfield.action.manage)");
     }
 
     /** A page that binds no function code is not narrowed by the function layer. */
@@ -156,8 +187,8 @@ class RbacSeedEquivalenceTest {
 
     @Test
     void totalRowsAreTwoThousandAndTwo() {
-        assertEquals(2046L, rowCount(),
-                "11 roles × (62 functions + 39 pages + 85 actions) seeded rows per tenant");
+        assertEquals(2068L, rowCount(),
+                "11 roles × (62 functions + 40 pages + 86 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {
@@ -176,7 +207,7 @@ class RbacSeedEquivalenceTest {
             }
             for (MenuRegistry.MenuPage page : MenuRegistry.pages()) {
                 lines.add(role + "|MENU|" + page.code() + "|"
-                        + PermissionMatrix.accessForAny(role, page.functionCodes()).name());
+                        + RbacSeeder.menuAccessFor(role, page).name());
             }
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
                 lines.add(role + "|ACTION|" + action.code() + "|"

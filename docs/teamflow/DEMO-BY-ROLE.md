@@ -436,3 +436,23 @@ bash scripts/pdr-flow-verify.sh --dry-run       # 免栈只打印断言清单
 **现场可验证的边界**：项目过滤与既有隔离**叠加**（AND）不是替换——`vendor1` 同时是 `PRJ-ORD` 的 SME，所以可见 **3** 条（ORD 1 + VEN-A 2），而 `vpm1` 只参与 `PRJ-VEN-A` 只见 **2** 条、`vendor2` 0 条；`admin`/PMO 不受项目限制；跨租户 404。
 
 **一条命令**：`make project-model-verify`（36 条，含 3 条负向自检 + 3 个端到端变异 + teardown 双口径残留 0）。
+
+## 4.15 自定义字段体系（r50 新增）
+
+**角色与入口**：`admin`/`tl1`（PMO）→ 设置 → **自定义字段**（`/admin/custom-fields`，功能码 `org:manage`、动作 `customfield.action.manage`）。业务方不用管定义，只在表单/详情里填与看。
+
+**演示数据**（`make platform-demo-reset` 之后）：REQUIREMENT 三个租户级字段 `cost_center`（成本中心 TEXT，默认 `CC-DEFAULT`）、`impact_systems`（影响系统 MULTI_SELECT：ERP/WMS/CRM）、`go_live_window`（上线窗口 DATE）；DEFECT 一个 `root_cause_type`（根因类型 SELECT：CODE/CONFIG/DATA/ENV）；RELEASE 一个 `release_train`（发布列车 TEXT）。共 5 条定义、15+ 条值。
+
+**四步脚本**（约 3 分钟）：
+1. **建定义**：`POST /api/req/admin/custom-fields {bizType,code,name,valueType,required,options,sortNo}` → 201；`code` 非法（必须 `^[a-z][a-z0-9_]{1,47}$`）→ 400 `INVALID_FIELD_CODE`；同 `bizType+scope` 重复 → 409 `DUPLICATE_FIELD_CODE`；`code/valueType/bizType` 任一改动 → 400 `IMMUTABLE_FIELD_PROPERTY`。
+2. **填值**：`PUT /api/req/custom-fields/values?bizType=REQUIREMENT&bizId=<id> {values:{…}}` 全量替换（请求体没出现的字段视为清空）；NUMBER 传 `abc` → 400 `FIELD_TYPE_MISMATCH`；DATE 非 `YYYY-MM-DD` 同理；SELECT 给不在选项里的值 → 400 `FIELD_OPTION_INVALID`；USER 传不存在用户 → 400 `FIELD_USER_NOT_FOUND`。
+3. **看与筛**：需求详情「扩展信息」面板、列表「显示字段」下拉 + 筛选 chip（`cf_cost_center=CC-A`、`__in`、`__gte/__lte`）；未知 code → 400 `FIELD_NOT_FOUND`；跨租户 404；范围外需求的值读写 404（注意需求详情本身仍是 403 `OUT_OF_SCOPE`，两套语义）。
+4. **导出与审批**：`GET /requirements/export.csv` 末尾追加自定义列（列头=code、顺序=sortNo、值与详情逐格相等）；发布单 `submit` 前按 `bizType=RELEASE` 的必填字段校验（未填 → 400 `FIELD_REQUIRED`，detail 带 `fieldCode`，排在准入判定之前）。
+
+**现场可验证的边界**：定义与值两张表不带域/厂商/组织列，值读写跟随业务对象自身的可见范围；`admin.custfields` 面按角色判权（注意 `vendor1` 的角色码是 `PMO`，因此它也能进这个管理页）。
+
+```bash
+make custom-field-verify                        # S1–S8 共 46 条：定义校验/生效集/写读/列表与导出同源/筛选真值/必填拦截/隔离/自检
+bash scripts/custom-field-verify.sh --dry-run   # 免栈只打印 46 条清单
+bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
+```

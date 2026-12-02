@@ -254,3 +254,18 @@
 | 单测 | `mvn -pl req-service -am test` → **521**（新增 `ProjectCatalogServiceTest` 14 / `ProjectScopeTest` 9 / `ProjectServiceTest` 17） |
 | 遗留 | `sprint/task/defect/release` 尚无 `project_id` 列（对它们只做成员校验、不追加 SQL 过滤，下一轮补列）；`/products` 返回数组而 `/project-groups` 返回 Page（分页语义不一致）；成员端点缺 `@PreAuthorize` 致 403 detail 误导；演示项目 id 每次 reset 漂移（按 code 现查）；`startDate/endDate` 的 PUT 语义 null=不改，暂不支持清空 |
 | 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-proj` + `qa-proj` + Lead 集成），全部门禁与验收保留 |
+
+## 21. 自定义字段体系（r50）
+
+| 维度 | 事实 |
+|---|---|
+| 数据 | `V26__custom_field.sql`：`custom_field_def`（`uk_cfd_code (tenant_id,biz_type,scope_key,code)`，`scope_key` 为生成列 `IFNULL(scope_project_id,0)`；另有 `uk_cfd_project_code`、`idx_cfd_effective`、`idx_cfd_project`）+ `custom_field_value`（TEXT/TEXTAREA/USER→`value_text`、NUMBER→`value_number`、DATE→`value_date`、SELECT→`value_text`、MULTI_SELECT→`value_json`）；Flyway 最高 **26** |
+| 能力 | 6 种 bizType（REQUIREMENT/DEFECT/TASK/TEST_CASE/RELEASE/DEPLOY_ORDER）× 7 种 valueType（TEXT/TEXTAREA/NUMBER/DATE/SELECT/MULTI_SELECT/USER）；项目级定义覆盖租户级；`required` 在对象进入审批/提交时校验 |
+| 接口 | `GET/POST /api/req/admin/custom-fields`、`PUT/DELETE /api/req/admin/custom-fields/{id}`、`GET /custom-fields/effective?bizType&projectId`、`GET/PUT /custom-fields/values?bizType&bizId` |
+| 校验 | R1 定义合法性（`INVALID_BIZ_TYPE`/`INVALID_FIELD_TYPE`/`INVALID_OPTIONS`/`INVALID_FIELD_CODE`/`DUPLICATE_FIELD_CODE`/`IMMUTABLE_FIELD_PROPERTY`）、R3 必填（`FIELD_REQUIRED`）、R4 类型（`FIELD_TYPE_MISMATCH`/`FIELD_OPTION_INVALID`/`FIELD_USER_NOT_FOUND`）、R6 项目覆盖、R7 隔离（404 不泄露存在性） |
+| 同源 | 列表 `customFields` 批量一次查（无 N+1）、详情、`export.csv` 末尾列、版本详情；筛选 `cf_<code>` / `__in` / `__gte` / `__lte` 走 SQL 真值而非内存过滤 |
+| 权限与计数 | 复用功能码 `org:manage`；新页 `admin.custom-fields`（"自定义字段"）；新动作 `customfield.action.manage`（PLATFORM_ADMIN+PMO ALLOW，DEV/QA/VENDOR_PM 显式 DENY）。计数：页 **40**、功能码 **62**、动作 **86**、每角色 **188**、授权 **2068**（62+40+86）、ACTION 格 **946**、MENU 格 **440**、FUNCTION 682 |
+| 门禁 | `make custom-field-verify` → `scripts/custom-field-verify.sh` **46 条**（S1 定义 / S2 生效集 / S3 写读与全量替换 / S4 详情·列表·导出同源 + 批量查询 / S5 筛选真值 / S6 必填拦截 / S7 隔离与权限 / S8 自检与回退），`--static-only` 17 条自检，teardown 双口径残留 0（含一次性 t2 租户） |
+| 单测 | `mvn -pl req-service -am test` → **598**（新增 `CustomFieldRulesTest` 313 行 / `CustomFieldFiltersTest` 231 / `CustomFieldServiceTest` 484） |
+| 演示数据 | REQUIREMENT 3 字段（cost_center / impact_systems / go_live_window）+ DEFECT `root_cause_type` + RELEASE `release_train`，共 4–5 条定义、15+ 条值；**演示字段一律非必填**（必填会拦所有脚本创建的演示/夹具需求，必填语义由门禁自建定义证明） |
+| 执行方式 | TeamFlow 宿主 `subagents` 注册表仍为空 → 离线 Agent Teams（`be-cf` + `qa-cf` + `fe-cf` + Lead 集成），全部门禁与验收保留 |

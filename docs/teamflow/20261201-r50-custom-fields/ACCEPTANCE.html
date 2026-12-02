@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACCEPTANCE</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#r50-验收记录--自定义字段体系"
+id="toc-r50-验收记录--自定义字段体系">R50 验收记录 · 自定义字段体系</a>
+<ul>
+<li><a href="#1-交付内容" id="toc-1-交付内容">1. 交付内容</a></li>
+<li><a href="#2-门禁结果逐个真跑非汇报值"
+id="toc-2-门禁结果逐个真跑非汇报值">2.
+门禁结果（逐个真跑，非汇报值）</a></li>
+<li><a href="#3-集成期裁决5-条均已回写契约"
+id="toc-3-集成期裁决5-条均已回写契约">3. 集成期裁决（5
+条，均已回写契约）</a></li>
+<li><a href="#4-残留与下一轮" id="toc-4-残留与下一轮">4.
+残留与下一轮</a></li>
+<li><a href="#5-复现命令" id="toc-5-复现命令">5. 复现命令</a></li>
+</ul></li>
+</ul></div>
+<h1 id="r50-验收记录--自定义字段体系">R50 验收记录 · 自定义字段体系</h1>
+<blockquote>
+<p>收口日期：2026-12-01　分支：<code>fe/custom-fields</code>　基线：<code>fe8457e</code>（r49
+合回后） 交付方式：TeamFlow 宿主 <code>subagents</code>
+注册表为空（<code>teamflow_start</code> 恒失败）→ 离线 Agent
+Teams（<code>be-cf</code> 后端 / <code>qa-cf</code> 门禁 /
+<code>fe-cf</code> 前端）+ Lead 集成，门禁与验收标准不降级。</p>
+</blockquote>
+<h2 id="1-交付内容">1. 交付内容</h2>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>迁移</td>
+<td><code>V26__custom_field.sql</code>（<code>custom_field_def</code> /
+<code>custom_field_value</code>）；Flyway 最高 <strong>26</strong></td>
+</tr>
+<tr>
+<td>后端</td>
+<td><code>req-service/src/main/java/com/example/req/customfield/</code>
+13 个类（Rules / Filters / Query / Service / Controller / Errors / Views
+/ BizGuard(+Impl) / 2 实体 / 2 仓库）+ 3 个单测</td>
+</tr>
+<tr>
+<td>支持的业务对象</td>
+<td>6 种 <code>bizType</code>：<code>REQUIREMENT</code> /
+<code>DEFECT</code> / <code>TASK</code> / <code>TEST_CASE</code> /
+<code>RELEASE</code> / <code>DEPLOY_ORDER</code></td>
+</tr>
+<tr>
+<td>字段类型</td>
+<td>7 种 <code>valueType</code>：<code>TEXT</code> /
+<code>TEXTAREA</code> / <code>NUMBER</code> / <code>DATE</code> /
+<code>SELECT</code> / <code>MULTI_SELECT</code> / <code>USER</code></td>
+</tr>
+<tr>
+<td>接口</td>
+<td><code>GET/POST /admin/custom-fields</code>、<code>PUT/DELETE /admin/custom-fields/{id}</code>、<code>GET /custom-fields/effective</code>、<code>GET/PUT /custom-fields/values</code></td>
+</tr>
+<tr>
+<td>同源四处</td>
+<td>列表
+<code>customFields</code>（批量一次查）、详情、<code>export.csv</code>
+末尾追加列、审批单据只读展示</td>
+</tr>
+<tr>
+<td>前端</td>
+<td><code>web/src/views/admin/AdminCustomFieldsView.vue</code>（三
+Tab：定义 / 预览 /
+生效范围）、<code>web/src/components/req/CustomFieldValuesPanel.vue</code>（详情「扩展信息」）、需求池「显示字段
++ 自定义字段筛选 + 导出提示」</td>
+</tr>
+<tr>
+<td>权限</td>
+<td>新页 <code>admin.custom-fields</code>（功能码
+<code>org:manage</code>）、新动作
+<code>customfield.action.manage</code>（PLATFORM_ADMIN+PMO ALLOW，其余
+DENY，DEV/QA/VENDOR_PM 显式 DENY）</td>
+</tr>
+<tr>
+<td>计数</td>
+<td>页 <strong>40</strong>、功能码 <strong>62</strong>、动作
+<strong>86</strong>、每角色 <strong>188</strong>、授权行
+<strong>2068</strong>（62+40+86=188 × 11）、FUNCTION 682 / MENU 440 /
+ACTION 946</td>
+</tr>
+<tr>
+<td>演示数据</td>
+<td>4 条定义（需求 <code>cost_center</code> /
+<code>impact_systems</code> / <code>go_live_window</code>，缺陷
+<code>root_cause_type</code>，外加发布 <code>release_train</code>）、15
+条值；<strong>全部非必填</strong>（见 §3 裁决 1）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-门禁结果逐个真跑非汇报值">2.
+门禁结果（逐个真跑，非汇报值）</h2>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make custom-field-verify</code>（新增）</td>
+<td><strong>46/46</strong> — S1 定义 10 / S2 生效集 5 / S3 写读 9 / S4
+同源 4 / S5 筛选 5 / S6 必填拦截 3 / S7 隔离与权限 4 / S8 自检
+6；<code>--static-only</code> 17/17；teardown 双口径残留 0</td>
+</tr>
+<tr>
+<td><code>platform-verify</code></td>
+<td>208/208</td>
+</tr>
+<tr>
+<td><code>platform-test-negative</code></td>
+<td>132/132</td>
+</tr>
+<tr>
+<td><code>gate-order-verify</code></td>
+<td>21/21</td>
+</tr>
+<tr>
+<td><code>release-flow-verify</code></td>
+<td>44/44</td>
+</tr>
+<tr>
+<td><code>change-verify</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>access-verify</code></td>
+<td>219/219</td>
+</tr>
+<tr>
+<td><code>rbac-verify</code></td>
+<td>113/113</td>
+</tr>
+<tr>
+<td><code>collab-verify</code></td>
+<td>257/257</td>
+</tr>
+<tr>
+<td><code>pdr-flow-verify</code></td>
+<td>66/66</td>
+</tr>
+<tr>
+<td><code>pool-ops-verify</code></td>
+<td>33/33</td>
+</tr>
+<tr>
+<td><code>baseline-verify</code></td>
+<td>34/34</td>
+</tr>
+<tr>
+<td><code>project-model-verify</code></td>
+<td>36/36</td>
+</tr>
+<tr>
+<td><code>editability-verify</code></td>
+<td>36/36</td>
+</tr>
+<tr>
+<td><code>automation-verify</code></td>
+<td>40/40</td>
+</tr>
+<tr>
+<td><code>platform-demo-reset</code></td>
+<td>80/80</td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td>25/25</td>
+</tr>
+<tr>
+<td>单测</td>
+<td><code>mvn -pl req-service -am test</code> <strong>598</strong>（基线
+521）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-集成期裁决5-条均已回写契约">3. 集成期裁决（5
+条，均已回写契约）</h2>
+<ol type="1">
+<li><strong>演示字段一律非必填</strong>：<code>cost_center</code> /
+<code>release_train</code> 的 <code>required</code> 由 1 改为
+0。原因：必填语义一旦落到演示数据上，所有脚本/夹具创建的演示需求与发布单提交都会被
+400 拦死（<code>platform-verify</code> / <code>negative</code> /
+<code>gate-order</code> 三套同时红）。必填能力改由
+<code>custom-field-verify</code> 的 S3-3（缺必填 400
+<code>FIELD_REQUIRED</code>）与 S6（发布单 submit
+前拦，<code>detail.fieldCode</code>
+命中）自建定义证明——证明强度不降，只是不再污染演示数据。</li>
+<li><strong>动作码命名</strong>：<code>custom_field.action.manage</code>
+→
+<strong><code>customfield.action.manage</code></strong>（<code>ActionRegistry</code>
+要求 <code>&lt;module&gt;.action.&lt;verb&gt;</code>
+且模块段不含下划线；rbac 的 s1 命名断言会抓）。</li>
+<li><strong>不可变属性</strong>返回 <strong>400</strong>
+<code>IMMUTABLE_FIELD_PROPERTY</code>（任务卡原写
+409）；<strong>删定义</strong>返回 <strong>200</strong>
+<code>{deletedValues:n}</code>（原写 204）。</li>
+<li><strong>必填拦截位置</strong>在审批期（<code>DeployOrderService.submit</code>
+前），不在
+<code>PUT /custom-fields/values</code>——写入期允许暂缺，提交前统一拦（UI
+提前提示）。</li>
+<li><strong>注册表自愈</strong>：<code>RbacSeeder.seedRegistries()</code>
+新增 <code>pruneMissing()</code>，把库里已不在
+<code>MenuRegistry</code>/<code>ActionRegistry</code>
+的码与其授权行删除。原因：动作码改名后旧行残留导致
+<code>sys_action=87</code>、s1「库 = 注册表」与 s2 逐格断言红；prune 后
+86。</li>
+</ol>
+<h2 id="4-残留与下一轮">4. 残留与下一轮</h2>
+<ul>
+<li><code>__ne</code> / <code>contains</code>
+操作符后端未实现（前端已禁用对应 UI）；<code>MULTI_SELECT</code>
+默认值以逗号串存。</li>
+<li>自定义字段的<strong>值</strong>目前只覆盖 <code>requirement</code>
+的筛选与导出同源；<code>defect/task/test_case/deploy_order</code>
+的列表展示仍走详情面板（下一轮补列表同源）。</li>
+<li><code>sprint/task/defect/release</code> 仍无 <code>project_id</code>
+列（r49 遗留），<code>X-Project-Id</code> 对它们只做成员校验。</li>
+<li>自定义字段不支持跨记录唯一性校验、不支持计算字段与联动（明确不做）。</li>
+</ul>
+<h2 id="5-复现命令">5. 复现命令</h2>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-up <span class="kw">&amp;&amp;</span> <span class="fu">make</span> platform-demo-reset   <span class="co"># 期望 80/80，flyway=26</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> custom-field-verify                       <span class="co"># 期望 46/46</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-verify <span class="kw">&amp;&amp;</span> <span class="fu">make</span> platform-test-negative <span class="kw">&amp;&amp;</span> <span class="fu">make</span> rbac-check   <span class="co"># 回归</span></span></code></pre></div>
+</div></body></html>

@@ -259,14 +259,14 @@ async function main() {
   // A15：/auth/me/permissions 的 menus 集合 = 38 个页面码（r18 的 MENU 层已生效；r41 加 pdr.review）
   const adminMenus = menusByRole.get('admin')
   const adminEpoch = epochByRole.get('admin')
-  if (adminMenus && adminMenus.size === 39) {
-    ok(`admin 的 menus 集合 = 39 个页面码（epoch=${adminEpoch}，MENU 层与 FUNCTION 同源）`)
+  if (adminMenus && adminMenus.size === 40) {
+    ok(`admin 的 menus 集合 = 40 个页面码（epoch=${adminEpoch}，MENU 层与 FUNCTION 同源）`)
   } else if (!adminMenus) {
     bad('admin 拿不到 /auth/me/permissions 的 menus 集合',
       'T4 落地后 login 响应须带 epoch + menus（TECHNICAL §7）：否则前端只能按功能码推页面，三层授权形同两层')
   } else {
-    bad(`admin 的 menus 集合只有 ${adminMenus.size} 个页面码（应 39）`,
-      'RbacSeeder 的 MENU 行必须覆盖 11 角色 × 39 页；缺行 = 该页面永远不可见（s0/s2 会同时红）')
+    bad(`admin 的 menus 集合只有 ${adminMenus.size} 个页面码（应 40）`,
+      'RbacSeeder 的 MENU 行必须覆盖 11 角色 × 40 页；缺行 = 该页面永远不可见（s0/s2 会同时红）')
   }
 
   // A16：页面码不额外挡人 —— 双条件可见集与「只按功能码」逐角色完全相同。

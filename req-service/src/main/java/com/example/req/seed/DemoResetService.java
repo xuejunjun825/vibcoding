@@ -358,6 +358,11 @@ public class DemoResetService {
         counts.put("planCases", db.count(
                 "SELECT COUNT(*) FROM test_plan_case WHERE tenant_id = ?", tenantId));
         counts.put("defects", db.count("SELECT COUNT(*) FROM defect WHERE tenant_id = ?", tenantId));
+        // r50：自定义字段定义与值。缺键 = 没接进重置，门禁按同名键断言会直接红。
+        counts.put("customFieldDefs", db.count(
+                "SELECT COUNT(*) FROM custom_field_def WHERE tenant_id = ?", tenantId));
+        counts.put("customFieldValues", db.count(
+                "SELECT COUNT(*) FROM custom_field_value WHERE tenant_id = ?", tenantId));
         counts.put("notifications", db.count(
                 "SELECT COUNT(*) FROM notification WHERE tenant_id = ?", tenantId));
         counts.put("follows", db.count(
@@ -504,6 +509,70 @@ public class DemoResetService {
     }
 
     // ------------------------------------------------------------------ 插入
+
+    /**
+     * 演示自定义字段（r50 契约 §7）。
+     *
+     * <p>直接用 SQL 插而不走 {@code CustomFieldService}：本类在 seed 包里、以 {@link SysDb} 为
+     * 唯一数据通道，且重置必须能一条条数出行数；走服务层会引入 TenantContext 依赖（重置时
+     * 未必有请求上下文）并把校验逻辑再跑一遍。</p>
+     */
+    private void insertCustomFields(long tenantId, Map<String, Long> requirementIds) {
+        long costCenter = db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "REQUIREMENT", "cost_center", "成本中心", "TEXT", 0, "CC-DEFAULT",
+                null, null, 1, 10, 0L, 0L);
+        long impactSystems = db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "REQUIREMENT", "impact_systems", "影响系统", "MULTI_SELECT", 0, null,
+                "[{\"value\":\"ERP\",\"label\":\"ERP\"},"
+                        + "{\"value\":\"WMS\",\"label\":\"WMS\"},"
+                        + "{\"value\":\"CRM\",\"label\":\"CRM\"}]",
+                null, 1, 20, 0L, 0L);
+        long goLiveWindow = db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "REQUIREMENT", "go_live_window", "上线窗口", "DATE", 0, null,
+                null, null, 1, 30, 0L, 0L);
+        db.insert("INSERT INTO custom_field_def (tenant_id, biz_type, code, name,"
+                        + " value_type, required, default_value, options_json, scope_project_id,"
+                        + " enabled, sort_no, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tenantId, "DEFECT", "root_cause_type", "根因分类", "SELECT", 0, null,
+                "[{\"value\":\"CODE\",\"label\":\"代码\"},"
+                        + "{\"value\":\"CONFIG\",\"label\":\"配置\"},"
+                        + "{\"value\":\"DATA\",\"label\":\"数据\"},"
+                        + "{\"value\":\"ENV\",\"label\":\"环境\"}]",
+                null, 1, 10, 0L, 0L);
+
+        int index = 0;
+        for (Map.Entry<String, Long> entry : requirementIds.entrySet()) {
+            // 每条需求一个成本中心：值不同才能验证 cf_cost_center=v 的等值筛选不是恒真。
+            db.update("INSERT INTO custom_field_value (tenant_id, field_id, biz_type, biz_id,"
+                            + " value_text, updated_at) VALUES (?,?,?,?,?, NOW(3))",
+                    tenantId, costCenter, "REQUIREMENT", entry.getValue(),
+                    "CC-" + (1001 + index));
+            index++;
+        }
+        Long reviewRequirementId = requirementIds.get("DEMO-R-02");
+        if (reviewRequirementId != null) {
+            db.update("INSERT INTO custom_field_value (tenant_id, field_id, biz_type, biz_id,"
+                            + " value_json, updated_at) VALUES (?,?,?,?,?, NOW(3))",
+                    tenantId, impactSystems, "REQUIREMENT", reviewRequirementId,
+                    "[\"ERP\",\"WMS\"]");
+            db.update("INSERT INTO custom_field_value (tenant_id, field_id, biz_type, biz_id,"
+                            + " value_date, updated_at) VALUES (?,?,?,?,?, NOW(3))",
+                    tenantId, goLiveWindow, "REQUIREMENT", reviewRequirementId,
+                    java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(30)));
+        }
+        log.info("demo-reset: 插入自定义字段定义 4 条、值 {} 条", index
+                + (reviewRequirementId == null ? 0 : 2));
+    }
 
     private void insertFixture(long tenantId, Map<String, Long> refs) {
         LocalDate today = LocalDate.now();
@@ -654,6 +723,11 @@ public class DemoResetService {
             followIndex++;
         }
         log.info("demo-reset: 插入跟单 {} 条", followIndex);
+
+        // 3c) 自定义字段（r50，契约 §7）：3 个需求字段 + 1 个缺陷字段，13 条需求全部有
+        // cost_center；DEMO-R-02 额外带 impact_systems 与 go_live_window。项目级字段不预置——
+        // 验收要现建一个 scopeProjectId=PRJ-VEN-A 的字段来验「项目覆盖租户级」。
+        insertCustomFields(tenantId, requirementIds);
 
         // 4) 任务（甘特「任务」视图的数据来源，全部挂演示迭代）
         List<Long> taskIds = new ArrayList<>();
