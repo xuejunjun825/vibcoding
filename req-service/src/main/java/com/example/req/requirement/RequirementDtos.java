@@ -105,6 +105,16 @@ public final class RequirementDtos {
     }
 
     /**
+     * 需求挂载/移出迭代（r53）：{@code {"sprintId": 12}} 挂入，{@code {"sprintId": null}} 移出。
+     *
+     * <p>用 {@code Long} 而不是 {@code long}：「移出」必须能表达成显式 null，缺字段与 null
+     * 在 JSON 上同形，因此 body 本身必填（Controller {@code @RequestBody} 默认 required=true），
+     * 空 body 是 400 而不是「静默移出」。</p>
+     */
+    public record SprintAssignRequest(Long sprintId) {
+    }
+
+    /**
      * 提交工时评估（r26）。沿用既有 {@code @JsonAnySetter} 风格：未知字段可被显式 400，
      * 而不是被 Jackson 静默忽略。
      */

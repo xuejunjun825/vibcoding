@@ -293,3 +293,13 @@
 - **门禁**：`make release-order-verify` **32 条**（S1 类型环境 5 / S2 两段式 6 / S3 时间窗 5 / S4 联调 4 / S5 自定义字段 4 / S6 审批链 4 / S7 回归与变异自检 2 / S8 清理 2），连跑两次 32/32；单测 **673**。
 - **演示数据**：`DEMO-REL-1` 保持 `interconnect=0`、不新增版本与发布单；两条 `DEPLOY_*` 演示字段均为非必填。
 - **执行方式**：离线 Agent Teams（TeamFlow 宿主 `subagents` 注册表为空）。
+
+## 24. 迭代增强（r53）
+
+- **需求 ↔ 迭代直连**：`V30__sprint_requirement.sql` 给 `requirement` 加 `sprint_id` + `idx_req_sprint`；`PUT /requirements/{id}/sprint`（挂/移出，null 表示移出并回 `previousSprintId`）、`GET /sprints/{id}/requirements`、列表/详情/导出都带 `sprintId/sprintName`。
+- **迭代生命周期**：`PUT /sprints/{id}`（仅 PLANNING）、`POST /sprints/{id}/actions {start|close}`；`SPRINT_NOT_PLANNING` / `SPRINT_ALREADY_ACTIVE` / `SPRINT_HAS_OPEN_TASKS`。
+- **燃尽图**：`GET /sprints/{id}/burndown?from=&to=` 返回逐日点（`date/idealHours/remainingHours/doneHours`），首日 ideal = 剩余工时之和、末日 0，窗口越界自动裁剪，空迭代回 `points:[]` + `reason=SPRINT_HAS_NO_TASKS`。
+- **资源日历**：`GET /resources/calendar?from=&to=&userId=&capacityHours=`，按人×天展开未完成任务工时，`assignedHours > capacityHours` 进 `conflicts`；容量默认 `resource.daily.capacity=8`，`capacityHours` 为只读覆盖（无配置表的替代方案）。
+- **权限**：新动作 `req.action.sprint_assign`（menu `req.pool`）；`RbacSeeder` 新增 `ACTION_RESTRICT_OVERRIDES`（DEV → RESTRICTED：可挂自己负责的需求）。
+- **计数**：页 41 / 功能码 64 / 动作 **91** / 每角色 **196** / 授权 **2156** / 分布 704·451·1001 / Flyway **30**。
+- **门禁**：`make sprint-verify`（38 条 S1–S7），单测 req 678 + deliver 91；既有 18 套门禁全部保持绿。

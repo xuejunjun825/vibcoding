@@ -740,6 +740,11 @@ public class ReleaseService {
                 com.example.req.requirement.Rows.toLong(
                         com.example.req.requirement.Rows.object(row, "module_id")),
                 ref.moduleName(),
+                // r53：release 详情的需求行若没查 sprint 列，Rows 会返回 null——刻意保持可空，
+                // 这样这条 SQL 不必为了一个可空归属字段跟着改列清单。
+                com.example.req.requirement.Rows.toLong(
+                        com.example.req.requirement.Rows.object(row, "sprint_id")),
+                com.example.req.requirement.Rows.str(row, "sprint_name"),
                 customFields, tags);
     }
 

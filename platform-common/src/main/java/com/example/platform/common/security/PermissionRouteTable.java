@@ -158,6 +158,11 @@ public final class PermissionRouteTable {
         rules.add(rule("POST", "^/requirements/\\d+/merge$",
                 action("req.pool", "req.action.merge_duplicate")));
         rules.add(rule("POST", "^/requirements$", action("req.pool", "req.action.submit")));
+        // r53：挂载/移出迭代是动作码 req.action.sprint_assign，不是普通 PUT 更新——
+        // 必须排在 `PUT ^/requirements/\\d+$`（页级）与末尾 `/requirements.*` 兜底之前，
+        // 否则挂载会退化成「有 req.pool 页面权限就能改归属」。
+        rules.add(rule("PUT", "^/requirements/\\d+/sprint$",
+                action("req.pool", "req.action.sprint_assign")));
         rules.add(rule("PUT", "^/requirements/\\d+$", page("req.pool")));
         rules.add(rule("PATCH", "^/requirements/\\d+$", page("req.pool")));
         rules.add(rule("DELETE", "^/requirements/\\d+$", page("req.pool")));
@@ -285,6 +290,13 @@ public final class PermissionRouteTable {
         rules.add(rule("POST", "^/sprints$", action("req.iteration", "sprint.action.create")));
         rules.add(rule("POST", "^/sprints/\\d+/close$",
                 action("req.iteration", "sprint.action.close")));
+        // r53 迭代增强：编辑/启停/需求清单/燃尽与资源日历都落在 req.iteration 这一页。
+        // 只新增了一个动作码（req.action.sprint_assign），所以这些写口按页级收口，状态冲突
+        // （SPRINT_NOT_PLANNING / SPRINT_ALREADY_ACTIVE）由服务层判 409，不再拆动作码。
+        rules.add(rule("PUT", "^/sprints/\\d+$", page("req.iteration")));
+        rules.add(rule("POST", "^/sprints/\\d+/actions$", page("req.iteration")));
+        rules.add(rule("GET", "^/sprints/\\d+/(requirements|burndown)$", page("req.iteration")));
+        rules.add(rule("GET", "^/resources/calendar$", page("req.iteration")));
         rules.add(rule(null, "^/(tasks|sprints).*$", page("req.iteration")));
 
         // ---------------------------------------------------------------- cases / modules

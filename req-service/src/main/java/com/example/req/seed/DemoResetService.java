@@ -333,6 +333,9 @@ public class DemoResetService {
         counts.put("milestones", db.count(
                 "SELECT COUNT(*) FROM milestone WHERE tenant_id = ?", tenantId));
         counts.put("sprints", db.count("SELECT COUNT(*) FROM sprint WHERE tenant_id = ?", tenantId));
+        // r53：挂进迭代 1 的需求数（契约 §7 的 6 条）——脚本新断言可以直接读这个键。
+        counts.put("sprintRequirements", db.count(
+                "SELECT COUNT(*) FROM requirement WHERE tenant_id = ? AND sprint_id IS NOT NULL", tenantId));
         counts.put("tasks", db.count("SELECT COUNT(*) FROM task WHERE tenant_id = ?", tenantId));
         // r41：评审夹具纳入计数（漏删就会留下指向已删需求的孤儿单）。
         counts.put("pdrReviews", db.count(
@@ -682,13 +685,22 @@ public class DemoResetService {
                 tenantId, releaseId, "演示提测里程碑", Date.valueOf(today.plusDays(10)), "PLANNED",
                 pm, pm);
 
-        // 2) 迭代
+        // 2) 迭代（r53 / 契约 §7）：两个固定日历的迭代——1 ACTIVE（6 需求 + 8 任务，含 2 条资源冲突），
+        //    2 PLANNING 且空（燃尽图返回 [] + reason 的演示样本）。
         long sprintId = db.insert("INSERT INTO sprint (tenant_id, release_id, name, goal, start_date,"
                         + " end_date, capacity_days, status, created_by, updated_by)"
                         + " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                tenantId, releaseId, DemoFixture.SPRINT_NAME, "演示迭代：打通需求→用例→缺陷的可见性",
-                Date.valueOf(today.minusDays(12)), Date.valueOf(today.plusDays(4)), 40.0, "PLANNING",
-                pm, pm);
+                tenantId, releaseId, DemoFixture.SPRINT_NAME,
+                "演示迭代 1：打通需求→用例→缺陷的可见性",
+                Date.valueOf(DemoFixture.SPRINT1_START), Date.valueOf(DemoFixture.SPRINT1_END),
+                DemoFixture.SPRINT1_CAPACITY, "ACTIVE", pm, pm);
+        long planningSprintId = db.insert("INSERT INTO sprint (tenant_id, release_id, name, goal,"
+                        + " start_date, end_date, capacity_days, status, created_by, updated_by)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                tenantId, releaseId, DemoFixture.SPRINT2_NAME,
+                "演示迭代 2：下一轮规划（空迭代）",
+                Date.valueOf(DemoFixture.SPRINT2_START), Date.valueOf(DemoFixture.SPRINT2_END),
+                DemoFixture.SPRINT2_CAPACITY, "PLANNING", pm, pm);
 
         // 3) 需求（父需求用 code 表达，父行总在子行之前）
         List<Object[]> requirementRows = DemoFixture.requirementRows(tenantId, refs);
@@ -717,8 +729,8 @@ public class DemoResetService {
                             + " origin_org_id, reporter_id, owner_user_id, owner_vendor_id,"
                             + " assignee_vendor_id, title, priority, status, estimate_days, actual_days,"
                             + " release_id, plan_start_date, plan_end_date, created_by, updated_by,"
-                            + " project_id, product_id, module_id)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " project_id, product_id, module_id, sprint_id)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, code, row[DemoFixture.R_TYPE], parentId, domainId,
                     row[DemoFixture.R_ORG_ID], reporterId, row[DemoFixture.R_OWNER_ID],
                     row[DemoFixture.R_VENDOR_ID], row[DemoFixture.R_VENDOR_ID],
@@ -728,7 +740,8 @@ public class DemoResetService {
                     Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_START]),
                     Date.valueOf((LocalDate) row[DemoFixture.R_PLAN_END]), reporterId, reporterId,
                     row[DemoFixture.R_PROJECT_ID], row[DemoFixture.R_PRODUCT_ID],
-                    row[DemoFixture.R_MODULE_ID]);
+                    row[DemoFixture.R_MODULE_ID],
+                    DemoFixture.SPRINT1_REQUIREMENT_CODES.contains(code) ? sprintId : null);
             requirementIds.put(code, id);
             requirementDomains.put(code, domainId);
             requirementVendors.put(code, (Long) row[DemoFixture.R_VENDOR_ID]);
@@ -763,13 +776,16 @@ public class DemoResetService {
         for (Object[] row : DemoFixture.taskRows(refs)) {
             String requirementCode = (String) row[0];
             Long requirementId = requirementIds.get(requirementCode);
+            LocalDateTime doneAt = row[7] == null ? LocalDateTime.now()
+                    : (LocalDateTime) row[7];
             taskIds.add(db.insert("INSERT INTO task (tenant_id, requirement_id, sprint_id, title,"
                             + " assignee_id, estimate_hours, start_date, due_date, status, sort_no,"
-                            + " domain_id, created_by, updated_by)"
-                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + " domain_id, created_by, updated_by, updated_at)"
+                            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     tenantId, requirementId, sprintId, row[1], row[2], row[3],
                     Date.valueOf((LocalDate) row[4]), Date.valueOf((LocalDate) row[5]), row[6],
-                    taskIndex++, requirementDomains.get(requirementCode), pm, pm));
+                    taskIndex++, requirementDomains.get(requirementCode), pm, pm,
+                    Timestamp.valueOf(doneAt)));
         }
 
         // 5) 用例（挂既有测试模块；模块属定义数据，重置不删）
@@ -1067,6 +1083,8 @@ public class DemoResetService {
         expect(violations, "版本数", counts.get("releases"), DemoFixture.RELEASE_COUNT);
         expect(violations, "迭代数", counts.get("sprints"), DemoFixture.SPRINT_COUNT);
         expect(violations, "任务数", counts.get("tasks"), DemoFixture.TASK_COUNT);
+        expect(violations, "迭代需求数", counts.get("sprintRequirements"),
+                DemoFixture.SPRINT1_REQUIREMENT_COUNT);
         expect(violations, "PDR 评审单数", counts.get("pdrReviews"), DemoFixture.PDR_REVIEW_COUNT);
         expect(violations, "PDR 评审意见数", counts.get("pdrOpinions"),
                 DemoFixture.PDR_OPINION_COUNT);

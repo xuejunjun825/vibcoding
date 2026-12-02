@@ -169,6 +169,12 @@ export interface RequirementRow {
   parentId?: number | null
   releaseId?: number | null
   releaseName?: string | null
+  /**
+   * r53：需求直接挂迭代（NULL/缺省 = 未排入迭代）。旧后端不下发这两个字段时
+   * 概览区显示「未排入迭代」，「调整」按钮仍可用——归属以服务端 PUT 的结果为准。
+   */
+  sprintId?: number | null
+  sprintName?: string | null
   expectedDeliveryDate?: string | null
   childCount?: number
   doneCount?: number
@@ -952,6 +958,90 @@ export interface SprintBoard {
   columns: Array<{ key: string; name: string }>
   lanes: Array<{ id: number; name: string }>
   tasks: TaskRow[]
+}
+
+/* ---------------- r53 迭代增强（DESIGN-SPRINT-ENHANCE §4 / §5） ---------------- */
+
+/**
+ * 迭代行（deliver `SprintViews.SprintView`，DESIGN §4.1）。
+ * `releaseName` / `requirementCount` 是 r53 新增字段：旧后端不下发时页面显示「—」，
+ * 前端**不本地估算**——版本名取版本下拉的映射，需求数只有服务端能算准。
+ */
+export interface SprintRow {
+  id: number
+  releaseId?: number | null
+  releaseName?: string | null
+  name: string
+  goal?: string | null
+  startDate?: string | null
+  endDate?: string | null
+  capacityDays?: number | null
+  status: string
+  taskCount?: number | null
+  doneCount?: number | null
+  requirementCount?: number | null
+  /** 完成率（服务端 MetricFormulas.passRate，0~1 或 0~100 由 formatPercent 归一） */
+  completionRate?: number | null
+  updatedAt?: string | null
+}
+
+/** `GET /sprints/{id}/requirements` 行（DESIGN §4.1：按 priority, code 排序） */
+export interface SprintRequirementRow {
+  id: number
+  code: string
+  title: string
+  type: string
+  status: string
+  priority: string
+  estimateDays?: number | null
+  sprintId?: number | null
+}
+
+/** `GET /sprints/{id}/burndown` 每天一行（DESIGN §5.1） */
+export interface BurndownPoint {
+  date: string
+  idealRemainingHours: number
+  remainingHours: number
+  doneHours: number
+}
+
+/**
+ * 燃尽图响应。契约只说「空迭代返回 `[]` 与 `reason`」，没定外层信封，
+ * 故 `sprint.ts` 同时接受裸数组与 `{points|days|items, reason}`，见 `fetchBurndown()`。
+ */
+export interface BurndownResponse {
+  points: BurndownPoint[]
+  /** `SPRINT_HAS_NO_TASKS` = 空迭代（不是 404，页面显示空态文案） */
+  reason?: string | null
+}
+
+/** `GET /resources/calendar` 明细行：行 = (人, 日期)（DESIGN §5.2） */
+export interface ResourceCalendarRow {
+  userId: number
+  userName?: string | null
+  date: string
+  assignedHours: number
+  capacityHours?: number | null
+}
+
+/** 超容量冲突；`taskIds` 是当天计入的任务 id（抽屉里显示条数） */
+export interface ResourceCalendarConflict {
+  userId: number
+  userName?: string | null
+  date: string
+  assignedHours: number
+  capacityHours: number
+  taskIds: number[]
+}
+
+/** `GET /resources/calendar` 响应（同样按 `{rows|days|entries, conflicts}` 与裸数组双形态解析） */
+export interface ResourceCalendarResponse {
+  rows: ResourceCalendarRow[]
+  conflicts: ResourceCalendarConflict[]
+  /** 缺 start_date/due_date 且无法均摊、被口径跳过的任务（服务端列出，前端只提示条数） */
+  skippedTaskIds?: number[]
+  /** 服务端当天默认容量（配置项 resource.daily.capacity，缺省 8） */
+  capacityHours?: number | null
 }
 
 /* ---------------- 用例 / 计划 ---------------- */

@@ -496,3 +496,28 @@ bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
   - 老单（未传 `orderType`）按 `PROD_RELEASE` 处理，行为不变。
 - **门禁**：`make release-order-verify`（32 条 S1–S8，含 teardown 双口径残留 0）。
 - **截图**：`docs/teamflow/demo-shots/r52-{1-list,2-blocked,3-interop}.png`。
+
+## 4.18 迭代增强：需求挂迭代 / 燃尽图 / 资源日历（r53 新增）
+
+**入口**：左侧「协作 → 迭代」→ 点任意迭代进详情（Tab：概览 / 需求 / 燃尽）；左侧「协作 → 资源日历」。
+
+**演示数据**（`make platform-demo-reset` 之后）：
+- `DEMO-SPRINT-1`：ACTIVE，2026-11-20 ~ 12-10，6 个需求 / 8 个任务 / 3 个已完成，容量 20 人天。
+- `DEMO-SPRINT-2`：PLANNING，2026-12-11 ~ 12-31，空迭代（燃尽图显示「本迭代还没有任务」）。
+- 资源日历两条开箱冲突：研发-赵 12-03 **9.5h**、研发-钱 12-04 **10h**（日容量 8h）。
+
+**四步脚本**：
+1. 迭代详情「需求」Tab：看到 6 条需求（按优先级排），点「调整需求」可批量挂/移出（`PUT /requirements/{id}/sprint`，只能操作本人负责的需求）。
+2. 「燃尽」Tab：理想线从首日工时降到 0，实际线按完成日扣减，柱状是当日完成量。
+3. 「资源日历」：切换周/月，超过容量的格子标红，点开右侧抽屉看冲突明细（人 / 日期 / 工时 / 任务）。
+4. 需求详情「概览 → 迭代」：显示所属迭代，可直接「调整迭代」。
+
+**现场可验证的边界**（服务端 409/400，不是前端隐藏）：
+- 已关闭迭代挂需求 → 409 `SPRINT_NOT_ASSIGNABLE`；终态需求 → 409 `REQUIREMENT_TERMINAL`。
+- 同版本已有 ACTIVE 迭代再启动 → 409 `SPRINT_ALREADY_ACTIVE`；非 PLANNING 迭代改字段 → 409 `SPRINT_NOT_PLANNING`。
+- 有未完成任务关迭代 → 409 `SPRINT_HAS_OPEN_TASKS`。
+- dev 对他人需求挂迭代 → 403；qa1/vpm1 → 403。
+
+**门禁**：`make sprint-verify`（38 条，S1 生命周期 / S2 挂载 / S3 燃尽 / S4 日历与冲突 / S5 权限隔离 / S6 回归 / S7 迁移与计数）。先 `make platform-up && make platform-seed && make platform-demo-reset`，`flyway=30`。
+
+**截图**：`docs/teamflow/demo-shots/r53-{1-detail,2-burndown,3-calendar}.png`。

@@ -131,6 +131,15 @@ public class RequirementService {
      */
     private com.example.req.customfield.CustomFieldService customFieldService;
 
+    /**
+     * 迭代展示名（r53）：详情/创建/更新响应里的 {@code sprintName} 走这一条按需读。
+     *
+     * <p>列表不用它——列表在 {@code RequirementPoolQuery} 里用一条 LEFT JOIN 整页取回；
+     * 单条出口若也 JOIN 一次，四个出口就会有两份「迭代名怎么取」的实现。setter 注入的理由同
+     * projectRefs：十参单测构造不装配它，未注入时 {@code sprintName} 退化为 null，不影响既有断言。</p>
+     */
+    private RequirementSprintQuery sprintLookup;
+
 
 
     /** 十参构造：保留给既有单测（不装配评估门与标签端口时门/estimate/tags 均不生效）。 */
@@ -209,6 +218,11 @@ public class RequirementService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProjectRefs(com.example.req.project.RequirementProjectRefQuery projectRefs) {
         this.projectRefs = projectRefs;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSprintLookup(RequirementSprintQuery sprintLookup) {
+        this.sprintLookup = sprintLookup;
     }
 
     private PdrReviewService pdrGate() {
@@ -1504,6 +1518,7 @@ public class RequirementService {
                 ref.projectCode(), ref.projectName(),
                 entity.getProductId(), ref.productName(),
                 entity.getModuleId(), ref.moduleName(),
+                entity.getSprintId(), sprintNameOf(entity.getSprintId()),
                 customFields, tagsOf(entity.getId()));
     }
 
@@ -1520,6 +1535,14 @@ public class RequirementService {
             return Map.of();
         }
         return customFieldService.valuesOf(entity.getTenantId(), BIZ_TYPE, entity.getId());
+    }
+
+    /** 迭代展示名（r53）：单条出口的唯一来源；未入迭代或未装配端口时为 null。 */
+    private String sprintNameOf(Long sprintId) {
+        if (sprintId == null || sprintLookup == null) {
+            return null;
+        }
+        return sprintLookup.find(sprintId).map(RequirementSprintQuery.SprintRef::name).orElse(null);
     }
 
     RequirementFollowQuery.Stats followStats(long requirementId) {

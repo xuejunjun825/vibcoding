@@ -16,12 +16,31 @@ import com.example.req.customfield.CustomFieldFilters;
  * @param productId r49 产品筛选
  * @param moduleId  r49 模块筛选
  * @param customFilters r50 自定义字段筛选（{@code cf_<code>} 已解析成「字段 + 运算符 + 值」）
+ * @param sprintId  r53 迭代筛选（{@code GET /requirements?sprintId=}），null 表示不按迭代筛；
+ *                  与类型/状态/域/厂商/项目正交
  */
 public record PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
                          String priority, String status, Long domainId, Long vendorId, Long orgId,
                          LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
                          int page, int size, Long projectId, Long productId, Long moduleId,
-                         List<CustomFieldFilters.Filter> customFilters) {
+                         List<CustomFieldFilters.Filter> customFilters, Long sprintId) {
+
+    /**
+     * 兼容构造：r50 的 20 参调用方（以及所有既有单测）不按迭代筛。
+     *
+     * <p>r53 把 {@code sprintId} 加在最后一个分量，并用这条 20 参构造保住既有调用点——
+     * 与 r49/r50 加 projectId/customFilters 时同一手法：新增一个筛选维度不应该强迫
+     * 几十个 {@code new PoolFilter(...)} 全部改写。</p>
+     */
+    public PoolFilter(String type, String keyword, Long parentId, Long releaseId, Long ownerId,
+                      String priority, String status, Long domainId, Long vendorId, Long orgId,
+                      LocalDate dateFrom, LocalDate dateTo, String view, Boolean overdue,
+                      int page, int size, Long projectId, Long productId, Long moduleId,
+                      List<CustomFieldFilters.Filter> customFilters) {
+        this(type, keyword, parentId, releaseId, ownerId, priority, status, domainId, vendorId,
+                orgId, dateFrom, dateTo, view, overdue, page, size, projectId, productId, moduleId,
+                customFilters, null);
+    }
 
     /**
      * 兼容构造：r49 的 19 参调用方（以及所有既有单测）不按自定义字段筛。
@@ -80,7 +99,7 @@ public record PoolFilter(String type, String keyword, Long parentId, Long releas
     public PoolFilter forExport() {
         return new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority, status,
                 domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, MAX_SIZE,
-                projectId, productId, moduleId, customFilters);
+                projectId, productId, moduleId, customFilters, sprintId);
     }
 
     private static String blankToNull(String value) {

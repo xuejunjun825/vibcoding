@@ -8,12 +8,14 @@ import com.example.req.requirement.RequirementDtos.CreateRequest;
 import com.example.req.requirement.RequirementDtos.DeliverRequest;
 import com.example.req.requirement.RequirementDtos.DecomposeRequest;
 import com.example.req.requirement.RequirementDtos.QuickTestRequest;
+import com.example.req.requirement.RequirementDtos.SprintAssignRequest;
 import com.example.req.requirement.RequirementDtos.SubmitEstimateRequest;
 import com.example.req.requirement.RequirementDtos.UpdateRequest;
 import com.example.req.requirement.RequirementViews.Created;
 import com.example.req.requirement.RequirementViews.Detail;
 import com.example.req.requirement.RequirementViews.Page;
 import com.example.req.requirement.RequirementViews.QuickTest;
+import com.example.req.requirement.RequirementViews.SprintAssignResult;
 import com.example.req.requirement.RequirementViews.TransitionResult;
 import com.example.req.requirement.RequirementViews.View;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,6 +54,8 @@ public class RequirementController {
      * 解析只做一次、两个出口共用（{@link #customFilters}），避免「列表能筛、导出不能」。
      */
     private final com.example.req.customfield.CustomFieldService customFieldService;
+    /** r53 需求挂入/移出迭代：独立服务，避免把 sprint 校验塞进 1500 行的 RequirementService。 */
+    private final RequirementSprintService sprintService;
 
     public RequirementController(RequirementService requirementService,
                                  RequirementPoolQuery poolQuery,
@@ -59,7 +63,8 @@ public class RequirementController {
                                  AuditService auditService,
                                  RequirementDomainValidator domainValidator,
                                  WbsEstimateService estimateService,
-                                 com.example.req.customfield.CustomFieldService customFieldService) {
+                                 com.example.req.customfield.CustomFieldService customFieldService,
+                                 RequirementSprintService sprintService) {
         this.requirementService = requirementService;
         this.poolQuery = poolQuery;
         this.export = export;
@@ -67,6 +72,7 @@ public class RequirementController {
         this.domainValidator = domainValidator;
         this.estimateService = estimateService;
         this.customFieldService = customFieldService;
+        this.sprintService = sprintService;
     }
 
     @GetMapping
@@ -87,6 +93,8 @@ public class RequirementController {
                            @RequestParam(required = false) String projectId,
                            @RequestParam(required = false) Long productId,
                            @RequestParam(required = false) Long moduleId,
+                           // r53 迭代筛选：与类型/状态/域/厂商/项目正交，null = 不按迭代筛
+                           @RequestParam(required = false) Long sprintId,
                            @RequestParam(defaultValue = "1") int page,
                            @RequestParam(defaultValue = "20") int size,
                            // 契约 §4：cf_<code> / cf_<code>__in / __gte / __lte 是动态参数名，
@@ -97,7 +105,7 @@ public class RequirementController {
         return poolQuery.page(new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
                 status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, page, size,
                 projectKey, productId, moduleId,
-                customFilters(projectKey, allParams)));
+                customFilters(projectKey, allParams), sprintId));
     }
 
     @GetMapping("/search")
@@ -144,6 +152,19 @@ public class RequirementController {
     @PatchMapping("/{id}")
     public View patch(@PathVariable long id, @RequestBody UpdateRequest request) {
         return requirementService.update(id, request);
+    }
+
+    /**
+     * 需求挂入/移出迭代（r53 / 契约 §4.2）。
+     *
+     * <p>同一个接口表达两面：{@code {"sprintId": 12}} 挂入、{@code {"sprintId": null}} 移出。
+     * 校验与错误码见 {@link RequirementSprintService}：404 跨租户/不可见、403 权限、
+     * 409 {@code SPRINT_NOT_ASSIGNABLE} / {@code REQUIREMENT_TERMINAL}。</p>
+     */
+    @PutMapping("/{id}/sprint")
+    public SprintAssignResult assignSprint(@PathVariable long id,
+                                           @RequestBody SprintAssignRequest request) {
+        return sprintService.assign(id, request.sprintId());
     }
 
     @PostMapping("/{id}/actions")
@@ -220,13 +241,14 @@ public class RequirementController {
             @RequestParam(required = false) String projectId,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long moduleId,
+            @RequestParam(required = false) Long sprintId,
             @RequestParam Map<String, String> allParams,
             HttpServletResponse response) throws IOException {
         Long projectKey = customFieldService.resolveProjectKey(projectId);
         PoolFilter filter = new PoolFilter(type, keyword, parentId, releaseId, ownerId, priority,
                 status, domainId, vendorId, orgId, dateFrom, dateTo, view, overdue, 1, 20,
                 projectKey, productId, moduleId,
-                customFilters(projectKey, allParams));
+                customFilters(projectKey, allParams), sprintId);
         // 导出列 = 同一筛选口径下的生效集（契约 §5 R8：导出列顺序 === sortNo）。
         List<com.example.req.customfield.CustomFieldViews.DefView> customFieldDefs =
                 customFieldService.effective(RequirementService.BIZ_TYPE, projectId);

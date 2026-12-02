@@ -142,8 +142,8 @@ class RequirementActionMatrixTest {
         assertThat(ActionRegistry.menus()).contains(RequirementActionMatrix.PAGE);
         assertThat(ActionRegistry.of(RequirementActionMatrix.PAGE))
                 .as("16 个流转动作 + decompose/assign-vendor + r40 的两个变更动作"
-                        + " + r47 的 follow/merge_duplicate（池子运营，也不是状态迁移）")
-                .hasSize(22);
+                        + " + r47 的 follow/merge_duplicate + r53 的 sprint_assign（池子运营，也不是状态迁移）")
+                .hasSize(23);
         PermissionRouteTable.Requirement rule =
                 PermissionRouteTable.requirementFor("POST", "/requirements/7/actions");
         assertThat(rule).as("动作端点必须仍由路由表守住").isNotNull();

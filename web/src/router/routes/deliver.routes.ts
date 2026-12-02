@@ -40,6 +40,20 @@ const deliverRoutes: RouteRecordRaw[] = [
     meta: { title: '迭代', navKey: 'iterations', functionCode: 'task:manage' },
   },
   {
+    // r53 迭代详情（需求 + 燃尽）：不是侧栏项，页面码沿用 req.iteration，
+    // 路由名与列表页不同 → 必须显式带 pageCode，否则准入守卫取不到页面码。
+    path: '/iterations/:id(\\d+)',
+    name: 'iteration-detail',
+    component: () => import('@/views/deliver/IterationDetailView.vue'),
+    meta: {
+      title: '迭代详情',
+      navKey: 'iterations',
+      parentPath: '/iterations',
+      functionCode: 'task:manage',
+      pageCode: 'req.iteration',
+    },
+  },
+  {
     path: '/iterations/:id(\\d+)/board',
     name: 'iteration-board',
     component: () => import('@/views/deliver/IterationBoardView.vue'),

@@ -92,6 +92,8 @@ id="toc-20-项目组--项目--产品--模块-四级主数据与项目级隔离r4
 <li><a href="#23-发布单据化用户测试申请--发版申请r52"
 id="toc-23-发布单据化用户测试申请--发版申请r52">23.
 发布单据化：用户测试申请 / 发版申请（r52）</a></li>
+<li><a href="#24-迭代增强r53" id="toc-24-迭代增强r53">24.
+迭代增强（r53）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1386,5 +1388,37 @@ PMO→PLATFORM_ADMIN，<code>wf_flow_binding</code> 6→12 槽）；R7
 <code>DEPLOY_*</code> 演示字段均为非必填。</li>
 <li><strong>执行方式</strong>：离线 Agent Teams（TeamFlow 宿主
 <code>subagents</code> 注册表为空）。</li>
+</ul>
+<h2 id="24-迭代增强r53">24. 迭代增强（r53）</h2>
+<ul>
+<li><strong>需求 ↔︎
+迭代直连</strong>：<code>V30__sprint_requirement.sql</code> 给
+<code>requirement</code> 加 <code>sprint_id</code> +
+<code>idx_req_sprint</code>；<code>PUT /requirements/{id}/sprint</code>（挂/移出，null
+表示移出并回
+<code>previousSprintId</code>）、<code>GET /sprints/{id}/requirements</code>、列表/详情/导出都带
+<code>sprintId/sprintName</code>。</li>
+<li><strong>迭代生命周期</strong>：<code>PUT /sprints/{id}</code>（仅
+PLANNING）、<code>POST /sprints/{id}/actions {start|close}</code>；<code>SPRINT_NOT_PLANNING</code>
+/ <code>SPRINT_ALREADY_ACTIVE</code> /
+<code>SPRINT_HAS_OPEN_TASKS</code>。</li>
+<li><strong>燃尽图</strong>：<code>GET /sprints/{id}/burndown?from=&amp;to=</code>
+返回逐日点（<code>date/idealHours/remainingHours/doneHours</code>），首日
+ideal = 剩余工时之和、末日 0，窗口越界自动裁剪，空迭代回
+<code>points:[]</code> + <code>reason=SPRINT_HAS_NO_TASKS</code>。</li>
+<li><strong>资源日历</strong>：<code>GET /resources/calendar?from=&amp;to=&amp;userId=&amp;capacityHours=</code>，按人×天展开未完成任务工时，<code>assignedHours &gt; capacityHours</code>
+进 <code>conflicts</code>；容量默认
+<code>resource.daily.capacity=8</code>，<code>capacityHours</code>
+为只读覆盖（无配置表的替代方案）。</li>
+<li><strong>权限</strong>：新动作
+<code>req.action.sprint_assign</code>（menu
+<code>req.pool</code>）；<code>RbacSeeder</code> 新增
+<code>ACTION_RESTRICT_OVERRIDES</code>（DEV →
+RESTRICTED：可挂自己负责的需求）。</li>
+<li><strong>计数</strong>：页 41 / 功能码 64 / 动作 <strong>91</strong>
+/ 每角色 <strong>196</strong> / 授权 <strong>2156</strong> / 分布
+704·451·1001 / Flyway <strong>30</strong>。</li>
+<li><strong>门禁</strong>：<code>make sprint-verify</code>（38 条
+S1–S7），单测 req 678 + deliver 91；既有 18 套门禁全部保持绿。</li>
 </ul>
 </div></body></html>

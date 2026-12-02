@@ -110,12 +110,24 @@ OVERRIDE_JOIN="LEFT JOIN (
             SELECT r.id AS role_id, 'customfield.action.manage' AS subject, 'ALLOW' AS access
               FROM sys_role r
              WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PMO'
+            UNION ALL
+            -- r53：研发对「把需求挂进迭代」是 RESTRICTED（过检查 + 只能挂自己负责/提报的需求），
+            -- FUNCTION 推导只会给 ALLOW，必须在这里显式改档
+            SELECT r.id AS role_id, 'req.action.sprint_assign' AS subject, 'RESTRICTED' AS access
+              FROM sys_role r
+             WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'DEV'
+            UNION ALL
+            -- r53：产品经理要能把 PD 需求排进迭代（该动作绑 req:deliver，PRODUCT 只有
+            -- req:report:bus/req:review，按 max 推导是 DENY，必须显式 ALLOW）
+            SELECT r.id AS role_id, 'req.action.sprint_assign' AS subject, 'ALLOW' AS access
+              FROM sys_role r
+             WHERE r.tenant_id = ${TENANT_ID} AND r.code = 'PRODUCT'
           ) ov ON ov.role_id = m.role_id AND ov.subject = m.subject_code"
 
 log "${SEGMENT}：种子逐格等价（tenant=${T1_TENANT} id=${TENANT_ID}）"
 
 # ---------------------------------------------------------------- 1. 行数与覆盖
-check_eq "t1 授权行总数 = 2145，且每个角色 195 行" "11 195" \
+check_eq "t1 授权行总数 = 2156，且每个角色 196 行" "11 196" \
     "$(one "SELECT CONCAT(COUNT(DISTINCT role_id), ' ', MAX(c)) FROM (
              SELECT role_id, COUNT(*) AS c FROM sys_role_permission
               WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x")" \
@@ -173,14 +185,14 @@ ACTION_BAD="$(one "${EXPAND_ACTIONS}
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
            AND m.access <> CASE WHEN ov.role_id IS NOT NULL THEN ov.access
                                 ELSE COALESCE(e.access, 'ALLOW') END")"
-check_eq "ACTION 990 格逐格 == max(所需功能码)（15 条覆盖例外 ⇒ DENY），不符 = 0" 0 "${ACTION_BAD}" \
+check_eq "ACTION 1001 格逐格 == max(所需功能码)（17 条覆盖例外），不符 = 0" 0 "${ACTION_BAD}" \
     "动作档位是按钮判据：一格格错就会出现「按钮亮着、点下去 403」（r17 的类）"
 
 ACTION_COMPARED="$(one "${EXPAND_ACTIONS}
         SELECT COUNT(*) FROM sys_role_permission m
           JOIN expect e ON e.tenant_id = m.tenant_id AND e.role_id = m.role_id AND e.subject = m.subject_code
          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'")"
-check_eq "ACTION 实际比对了 990 格（全量，无空跑）" 990 "${ACTION_COMPARED}" \
+check_eq "ACTION 实际比对了 1001 格（全量，无空跑）" 1001 "${ACTION_COMPARED}" \
     "86 个动作都有功能码，必须整格比对"
 
 # 3.3 覆盖例外本身也要被证明：11 条必须条条命中库里的行。命中数不足说明码写错（或角色不存在），
@@ -200,9 +212,19 @@ OVERRIDE_HIT="$(one "SELECT (
            JOIN sys_role r ON r.id = m.role_id
           WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
             AND r.code = 'DEV' AND m.subject_code = 'release.action.baseline'
-            AND m.access = 'DENY')")"
-check_eq "14 条 ACTION 覆盖逐条命中且为 DENY（VENDOR_PM 12 + 域负责人合并 1 + 研发基线 1）" 14 "${OVERRIDE_HIT}" \
-    "命中 < 14：覆盖码与 sys_action 对不上（或角色行缺失），等于收写口失效"
+            AND m.access = 'DENY')
+      + (SELECT COUNT(*) FROM sys_role_permission m
+           JOIN sys_role r ON r.id = m.role_id
+          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
+            AND r.code = 'DEV' AND m.subject_code = 'req.action.sprint_assign'
+            AND m.access = 'RESTRICTED')
+      + (SELECT COUNT(*) FROM sys_role_permission m
+           JOIN sys_role r ON r.id = m.role_id
+          WHERE m.tenant_id = ${TENANT_ID} AND m.subject_type = 'ACTION'
+            AND r.code = 'PRODUCT' AND m.subject_code = 'req.action.sprint_assign'
+            AND m.access = 'ALLOW')")"
+check_eq "16 条 ACTION 覆盖逐条命中（VENDOR_PM 12 DENY + 域负责人合并 1 DENY + 研发基线 1 DENY + 研发迭代挂载 1 RESTRICTED + 产品排迭代 1 ALLOW）" 16 "${OVERRIDE_HIT}" \
+    "命中 < 16：覆盖码与 sys_action 对不上（或角色行缺失），等于收写口失效"
 
 # ---------------------------------------------------------------- 4. RESTRICTED 传导
 # max() 的真正牙齿：有 DENY 就 DENY，否则有 RESTRICTED 就 RESTRICTED（不能塌成 ALLOW）。

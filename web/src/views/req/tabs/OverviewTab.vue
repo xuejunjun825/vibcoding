@@ -37,6 +37,9 @@ import {
 } from '@/views/req/estimate'
 import { messageOf, requirementPath, typeLabel, usePlatformDict } from '@/views/req/platform'
 import { pdrModeLabel, pdrProgress } from '@/views/req/pdr'
+import { assignRequirementSprint, fetchSprints, isMissingEndpoint } from '@/api/sprint'
+import type { SprintRow } from '@/api/types'
+import { SPRINT_ASSIGN_ACTION, formatDateRange, sprintStatusLabel } from '@/views/deliver/sprintMeta'
 
 /**
  * P2 · 概览 tab：左字段网格，右审批进度小卡 + 最近 5 条动态。
@@ -110,6 +113,98 @@ const followButtonHint = computed(() => {
   if (followBlocked.value) return followBlockedReason.value
   return followedByMe.value ? '取消跟单（跟单人数 -1）' : '标记我也需要，跟单人数 +1'
 })
+
+// —— r53 迭代归属（DESIGN-SPRINT-ENHANCE §4.2） ——
+/**
+ * 「迭代」是版本之下更短的一根时间轴：需求先排进迭代，再看燃尽。归属动作
+ * 走独立动作码 `req.action.sprint_assign`（PMO/管理员/PM 允许，DEV 限本人负责，
+ * QA/厂商 PM 拒绝），所以这里用 canAction 而不是「可编辑字段」判据。
+ */
+const SPRINT_TERMINAL_STATUS = ['CLOSED', 'ACCEPTED_CLOSED', 'DONE']
+const ASSIGNABLE_SPRINT_STATUS = ['PLANNING', 'ACTIVE']
+
+const sprintTerminal = computed(() =>
+  SPRINT_TERMINAL_STATUS.includes(String(props.detail.status ?? '').toUpperCase()),
+)
+const canAssignSprint = computed(() => canAction(SPRINT_ASSIGN_ACTION))
+const sprintLabel = computed(() => {
+  if (props.detail.sprintName) return props.detail.sprintName
+  return props.detail.sprintId ? `迭代 #${props.detail.sprintId}` : ''
+})
+const sprintAdjustTip = computed(() => {
+  if (sprintTerminal.value) return '需求已到终态，不能再调整迭代归属（后端会 409 REQUIREMENT_TERMINAL）'
+  if (!canAssignSprint.value) {
+    return `需要权限：${SPRINT_ASSIGN_ACTION}（当前角色未下发，可能后端尚未部署 R53 权限种子）`
+  }
+  return '把需求排进某个迭代，或移出迭代'
+})
+
+const sprintDialog = ref(false)
+const sprintOptions = ref<SprintRow[]>([])
+const sprintOptionsLoading = ref(false)
+const sprintOptionsError = ref('')
+const sprintChoice = ref<number | null>(null)
+const sprintSaving = ref(false)
+
+/** 只有「规划中/进行中」可排入；当前所在迭代即使已关闭也保留，否则用户看不到自己在哪 */
+const sprintOptionList = computed(() =>
+  sprintOptions.value.filter(
+    (sprint) =>
+      ASSIGNABLE_SPRINT_STATUS.includes(String(sprint.status ?? '').toUpperCase()) ||
+      sprint.id === props.detail.sprintId,
+  ),
+)
+
+function sprintErrorText(error: unknown): string {
+  const code = (error as { code?: string }).code
+  if (code === 'SPRINT_NOT_ASSIGNABLE') {
+    return '目标迭代不在「规划中/进行中」，不能排入需求（409 SPRINT_NOT_ASSIGNABLE）'
+  }
+  if (code === 'REQUIREMENT_TERMINAL') {
+    return '需求已是终态，不能再调整迭代归属（409 REQUIREMENT_TERMINAL）'
+  }
+  if (isMissingEndpoint(error)) {
+    return '调整迭代的接口尚未上线（HTTP 404/405），请联系后端确认部署版本'
+  }
+  return messageOf(error)
+}
+
+async function openSprintDialog(): Promise<void> {
+  if (!canAssignSprint.value || sprintTerminal.value) return
+  sprintChoice.value = props.detail.sprintId ?? null
+  sprintOptionsError.value = ''
+  sprintDialog.value = true
+  if (sprintOptions.value.length) return
+  sprintOptionsLoading.value = true
+  try {
+    sprintOptions.value = await fetchSprints({})
+  } catch (error) {
+    sprintOptions.value = []
+    sprintOptionsError.value = sprintErrorText(error)
+  } finally {
+    sprintOptionsLoading.value = false
+  }
+}
+
+async function submitSprint(): Promise<void> {
+  const next = sprintChoice.value
+  if (next === (props.detail.sprintId ?? null)) {
+    sprintDialog.value = false
+    return
+  }
+  sprintSaving.value = true
+  try {
+    await assignRequirementSprint(props.detail.id, next)
+    ElMessage.success(next == null ? '已移出迭代' : '已排入迭代')
+    sprintDialog.value = false
+    // 归属变了，概览的「迭代」与列表的 sprintName 都要重取（不本地改 detail，避免与服务端漂移）
+    emit('refresh')
+  } catch (error) {
+    ElMessage.error(sprintErrorText(error))
+  } finally {
+    sprintSaving.value = false
+  }
+}
 
 function orgLabel(org: RequirementOrgCount): string {
   return org.orgName || (org.orgId != null ? `组织 #${org.orgId}` : '未归属组织')
@@ -541,6 +636,24 @@ async function submitForm(): Promise<void> {
               />
             </dd>
           </div>
+          <div data-test="overview-sprint">
+            <dt>迭代</dt>
+            <dd>
+              <span v-if="sprintLabel">{{ sprintLabel }}</span>
+              <span v-else class="overview__muted">未排入迭代</span>
+              <el-button
+                link
+                type="primary"
+                class="overview__sprint-adjust"
+                :disabled="!canAssignSprint || sprintTerminal"
+                :title="sprintAdjustTip"
+                data-test="overview-sprint-adjust"
+                @click="openSprintDialog"
+              >
+                调整
+              </el-button>
+            </dd>
+          </div>
           <div>
             <dt>预估人天</dt>
             <dd class="num">
@@ -791,6 +904,44 @@ async function submitForm(): Promise<void> {
         </div>
       </div>
     </el-drawer>
+    <!-- r53 调整迭代：只列「规划中/进行中」+ 当前所在地，选「未排入迭代」即移出 -->
+    <el-dialog v-model="sprintDialog" title="调整迭代" width="480px" append-to-body>
+      <el-form label-position="top" size="small" @submit.prevent>
+        <el-form-item label="迭代">
+          <el-select
+            v-model="sprintChoice"
+            :loading="sprintOptionsLoading"
+            filterable
+            placeholder="选择迭代"
+            style="width: 100%"
+            data-test="sprint-select"
+          >
+            <el-option :value="null" label="未排入迭代（移出）" />
+            <el-option
+              v-for="sprint in sprintOptionList"
+              :key="sprint.id"
+              :value="sprint.id"
+              :label="`${sprint.name}（${sprintStatusLabel(sprint.status)}${sprint.startDate ? ' · ' + formatDateRange(sprint.startDate, sprint.endDate) : ''}）`"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p v-if="sprintOptionsError" class="dialog-error">{{ sprintOptionsError }}</p>
+      <p class="estimate-dialog__hint">
+        只有「规划中 / 进行中」的迭代可以排入；选「未排入迭代」会把需求移出当前迭代，需求与任务本身不受影响。
+      </p>
+      <template #footer>
+        <el-button @click="sprintDialog = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="sprintSaving"
+          :disabled="Boolean(sprintOptionsError)"
+          @click="submitSprint"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -1130,6 +1281,12 @@ async function submitForm(): Promise<void> {
   font-size: 12px;
   color: var(--text-muted-aa);
   line-height: 1.6;
+}
+/* r53 迭代字段：「调整」是字段级动作，贴着值显示，不占一行 */
+.overview__sprint-adjust {
+  margin-left: 8px;
+  font-size: 12px;
+  vertical-align: baseline;
 }
 /* r47 跟单卡：白底方角、1px 边框；组织聚合用 20px 浅底 pill */
 .follow__count {

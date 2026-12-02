@@ -76,6 +76,13 @@ public final class RequirementViews {
                        Long productId, String productName,
                        Long moduleId, String moduleName,
                        /*
+                        * r53 迭代挂载：需求当前所属迭代（id + 展示名）。与项目三对字段同一手法，
+                        * 四个出口（列表/详情/导出）同源——列表由 RequirementPoolQuery 的
+                        * LEFT JOIN sprint 一次取回，详情由 RequirementSprintQuery 单条回查；
+                        * 未入迭代时两列都为 null。
+                        */
+                       Long sprintId, String sprintName,
+                       /*
                         * r50 自定义字段：{@code {code: value}}，按生效字段的 sortNo 排列。
                         *
                         * 四个出口（列表/详情/导出/GET /custom-fields/values）必须逐字一致（契约 §5 R8），
@@ -138,6 +145,16 @@ public final class RequirementViews {
     }
 
     public record TransitionResult(long id, String status, List<String> allowedActions) {
+    }
+
+    /**
+     * 需求挂载/移出迭代的返回（r53）：只回 id + 迭代 id/名字 + 变更前后，前端据此就地更新列表行。
+     *
+     * <p>{@code sprintId} 为 null 表示已移出迭代（{@code PUT .../sprint {"sprintId": null}}），
+     * 这是合法结果而不是错误——移出与挂入是同一个动作码 {@code req.action.sprint_assign} 的两面。</p>
+     */
+    public record SprintAssignResult(long id, Long sprintId, String sprintName,
+                                     Long previousSprintId) {
     }
 
     public record Page<T>(List<T> items, long total, int page, int size) {

@@ -50,6 +50,19 @@ const collabRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    // R53 资源日历：页面码沿 req.iteration、功能码沿 task:manage（DESIGN-SPRINT-ENHANCE §6：
+    // 不新增页面码/功能码，否则 MenuRegistry 与 PermissionMatrix 的 41/64 计数要跟着改）。
+    path: '/resources/calendar',
+    name: 'resource-calendar',
+    component: () => import('@/views/deliver/ResourceCalendarView.vue'),
+    meta: {
+      title: '资源日历',
+      navKey: 'resource-calendar',
+      functionCode: 'task:manage',
+      pageCode: 'req.iteration',
+    },
+  },
+  {
     path: '/value-stream/stages',
     name: 'value-stream-stages',
     component: () => import('@/views/collab/StageConfigView.vue'),
