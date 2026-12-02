@@ -25,7 +25,7 @@ SEGMENTS=(s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s2r)
 # 每段下限 = TECHNICAL §10.2 的断言数；删断言必须先改这里并说明理由，否则门禁静默缩水。
 segment_min() {
     case "$1" in
-        s0) echo 8 ;;   # 4 表列/行数/41/90/2145/704-451-990
+        s0) echo 8 ;;   # 4 表列/行数/41/91/2156/704-451-1001
         s1) echo 8 ;;   # DB=MenuRegistry=nav.ts=ActionRegistry + 命名 + 归属
         s2) echo 8 ;;   # 2145 行 + 推导等价 + 规范化哈希
         s3) echo 6 ;;   # 三序、并集、RESTRICTED、未注册码

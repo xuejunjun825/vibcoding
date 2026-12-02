@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACCEPTANCE</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#r53-迭代增强--验收记录"
+id="toc-r53-迭代增强--验收记录">R53 迭代增强 · 验收记录</a>
+<ul>
+<li><a href="#1-门禁实测lead-逐个真跑"
+id="toc-1-门禁实测lead-逐个真跑">1. 门禁实测（Lead 逐个真跑）</a></li>
+<li><a href="#2-计数与迁移" id="toc-2-计数与迁移">2. 计数与迁移</a></li>
+<li><a href="#3-集成期发现与处置lead" id="toc-3-集成期发现与处置lead">3.
+集成期发现与处置（Lead）</a></li>
+<li><a href="#4-演示数据make-platform-demo-reset-后"
+id="toc-4-演示数据make-platform-demo-reset-后">4.
+演示数据（<code>make platform-demo-reset</code> 后）</a></li>
+<li><a href="#5-已知边界不阻塞本轮" id="toc-5-已知边界不阻塞本轮">5.
+已知边界（不阻塞本轮）</a></li>
+</ul></li>
+</ul></div>
+<h1 id="r53-迭代增强--验收记录">R53 迭代增强 · 验收记录</h1>
+<ul>
+<li>分支 <code>feat/sprint-enhance</code>（从 <code>700b12c</code>
+拉出），契约 <code>DESIGN-SPRINT-ENHANCE.md</code>（提交
+<code>32ddd0d</code>）。</li>
+<li>交付范围：需求↔︎迭代直连（<code>requirement.sprint_id</code>，V30）、迭代详情（需求清单/燃尽图/生命周期启停）、资源日历与超容量冲突、权限动作
+<code>req.action.sprint_assign</code>。</li>
+</ul>
+<h2 id="1-门禁实测lead-逐个真跑">1. 门禁实测（Lead 逐个真跑）</h2>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scripts/sprint-verify.sh</code>（新增 S1–S7）</td>
+<td><strong>38/38</strong></td>
+</tr>
+<tr>
+<td><code>scripts/platform-verify.sh</code></td>
+<td>208/208</td>
+</tr>
+<tr>
+<td><code>scripts/platform-test-negative.sh</code></td>
+<td>132/132</td>
+</tr>
+<tr>
+<td><code>scripts/access-verify.sh</code></td>
+<td>219/219</td>
+</tr>
+<tr>
+<td><code>scripts/rbac-verify.sh</code></td>
+<td>113/113</td>
+</tr>
+<tr>
+<td><code>scripts/collab-verify.sh</code></td>
+<td>257/257</td>
+</tr>
+<tr>
+<td><code>scripts/pdr-flow-verify.sh</code></td>
+<td>66/66</td>
+</tr>
+<tr>
+<td><code>scripts/pool-ops-verify.sh</code></td>
+<td>33/33</td>
+</tr>
+<tr>
+<td><code>scripts/baseline-verify.sh</code></td>
+<td>34/34</td>
+</tr>
+<tr>
+<td><code>scripts/project-model-verify.sh</code></td>
+<td>36/36</td>
+</tr>
+<tr>
+<td><code>scripts/retro-verify.sh</code></td>
+<td>48/48</td>
+</tr>
+<tr>
+<td><code>scripts/custom-field-verify.sh</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>scripts/release-flow-verify.sh</code></td>
+<td>44/44</td>
+</tr>
+<tr>
+<td><code>scripts/release-order-verify.sh</code></td>
+<td>32/32</td>
+</tr>
+<tr>
+<td><code>scripts/change-verify.sh</code></td>
+<td>46/46</td>
+</tr>
+<tr>
+<td><code>scripts/gate-order-verify.sh</code></td>
+<td>21/21</td>
+</tr>
+<tr>
+<td><code>scripts/editability-verify.sh</code></td>
+<td>30/30</td>
+</tr>
+<tr>
+<td><code>scripts/automation-verify.sh</code></td>
+<td>40/40</td>
+</tr>
+<tr>
+<td><code>scripts/tests/lint.sh</code></td>
+<td>25/25</td>
+</tr>
+<tr>
+<td><code>scripts/platform-demo-reset.sh</code></td>
+<td>80/80</td>
+</tr>
+</tbody>
+</table>
+<p>单测：<code>mvn -pl req-service -am test</code>
+<strong>678</strong>、<code>-pl deliver-service -am test</code>
+<strong>91</strong>（新增 39，含
+<code>RequirementSprintServiceTest</code>/<code>SprintMetricsTest</code>/<code>SprintServiceTest</code>）。</p>
+<h2 id="2-计数与迁移">2. 计数与迁移</h2>
+<ul>
+<li><code>sys_menu=41</code>、FUNCTION
+<strong>64</strong>、<code>sys_action=**91**</code>、<code>sys_role_permission=**2156**</code>（11×196）、分布
+704 / 451 / 1001、Flyway <strong>30</strong>。</li>
+<li>新动作 <code>req.action.sprint_assign</code>（menu
+<code>req.pool</code>，PLATFORM_ADMIN/PMO/PRODUCT ALLOW、DEV
+<strong>RESTRICTED</strong>、其余 DENY）；<code>RbacSeeder</code> 新增
+<code>ACTION_RESTRICT_OVERRIDES</code>，<code>s2</code> 门禁补
+RESTRICTED 覆盖比对。</li>
+</ul>
+<h2 id="3-集成期发现与处置lead">3. 集成期发现与处置（Lead）</h2>
+<ol type="1">
+<li><strong>容量无写入入口（qa-sprint
+G3）</strong>：全库无配置表，<code>resource.daily.capacity</code>
+只能启动参数。处置：<code>GET /deliver/resources/calendar</code>
+新增只读参数
+<code>capacityHours</code>（<code>ResourceCalendarService.calendar(..., capacityOverride)</code>），门禁
+S4-4 改为验证不变式「容量抬到 10 ⇒
+冲突消失」，不落库、不影响其它请求。</li>
+<li><strong>门禁残留污染（真问题）</strong>：后端自测留下的
+<code>Sprint-1</code>（id 5201）与 <code>task 38063</code> 使 dev1 在
+12-03 显示 12.2h（应为
+9.5h）。已删除残留，<code>platform-demo-reset</code> 80/80 后恢复
+9.5h/10h 两条开箱冲突。</li>
+<li><strong>S6-2 沙箱不可写
+<code>~/.m2</code></strong>：<code>sprint-verify.sh</code> 的 maven
+调用改用 <code>-o -Dmaven.repo.local=$ROOT/.m2/repository</code>。</li>
+<li><strong>前端生命周期判据</strong>：<code>PUT /sprints/{id}</code> 与
+<code>POST /sprints/{id}/actions</code> 按页级收口（不加动作码），前端
+<code>SPRINT_LIFECYCLE_ACTION</code> 由 <code>sprint.action.close</code>
+改为 <code>sprint.action.create</code>（有创建权即有维护权）。</li>
+<li><strong>导航 pageCode 共享</strong>：资源日历与迭代详情共用
+<code>req.iteration</code>，<code>a3-nav-audit</code>
+允许<strong>恰两处</strong>共用同一
+pageCode；<code>SIDEBAR_BASELINE</code> 42→43；<code>a6</code> 的
+<code>SEARCH_CALLERS</code> 登记
+<code>IterationDetailView.vue</code>（第六处）。</li>
+</ol>
+<h2 id="4-演示数据make-platform-demo-reset-后">4.
+演示数据（<code>make platform-demo-reset</code> 后）</h2>
+<ul>
+<li><code>DEMO-SPRINT-1</code> ACTIVE 2026-11-20..12-10，6 需求 / 8 任务
+/ 3 DONE，容量 20 人天。</li>
+<li><code>DEMO-SPRINT-2</code> PLANNING
+2026-12-11..12-31，空迭代（燃尽返回
+<code>reason=SPRINT_HAS_NO_TASKS</code>）。</li>
+<li>开箱冲突两条：研发-赵 12-03 <strong>9.5h</strong>、研发-钱 12-04
+<strong>10h</strong>（容量 8h）。</li>
+</ul>
+<h2 id="5-已知边界不阻塞本轮">5. 已知边界（不阻塞本轮）</h2>
+<ul>
+<li>容量是进程级参数（<code>resource.daily.capacity</code>），不支持按项目/租户落库；请求级
+<code>capacityHours</code> 只作只读仿真。</li>
+<li><code>sprint</code> 表无 <code>code</code>
+列，演示迭代只能用名称识别（门禁兼容别名「演示迭代-1」）。</li>
+<li><code>sprint/task</code> 之外的 <code>defect/release</code> 仍无
+<code>project_id</code> 列（R49 遗留），项目隔离只覆盖需求与迭代。</li>
+<li><code>platform-demo-reset</code> 的「甘特逾期 0」断言在 2026-12-10
+之后会因 sprint 1
+未完成任务变逾期而红，需要改成相对日期（留给下一轮）。</li>
+</ul>
+</div></body></html>

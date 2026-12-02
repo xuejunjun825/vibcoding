@@ -36,8 +36,18 @@ public class RequirementPoolQuery {
             r.estimate_days AS estimate_days, r.actual_days AS actual_days, r.mr_url AS mr_url,
             r.expected_delivery_date AS expected_delivery_date, r.plan_start_date AS plan_start_date,
             r.plan_end_date AS plan_end_date, r.closed_at AS closed_at, r.updated_at AS updated_at,
-            r.project_id AS project_id, r.product_id AS product_id, r.module_id AS module_id
+            r.project_id AS project_id, r.product_id AS product_id, r.module_id AS module_id,
+            r.sprint_id AS sprint_id, sp.name AS sprint_name
             """;
+
+    /**
+     * r53：迭代名走 LEFT JOIN 一次取回（整页一条 SQL），不按行回查 sprint。
+     *
+     * <p>JOIN 条件带 {@code sp.tenant_id = r.tenant_id}：跨租户同 id 的历史脏数据不会串名字。
+     * 未入迭代的需求 {@code r.sprint_id IS NULL}，LEFT JOIN 得到 {@code sprint_name = null}。</p>
+     */
+    private static final String FROM_REQUIREMENT = "FROM requirement r"
+            + " LEFT JOIN sprint sp ON sp.id = r.sprint_id AND sp.tenant_id = r.tenant_id WHERE ";
 
     private final ScopedJdbc jdbc;
     private final RequirementStateMachine stateMachine;
@@ -104,7 +114,7 @@ public class RequirementPoolQuery {
     public Page<View> page(PoolFilter filter) {
         Map<String, Object> params = params(filter);
         String where = where(filter);
-        long total = jdbc.count("SELECT COUNT(*) FROM requirement r WHERE " + where, params);
+        long total = jdbc.count("SELECT COUNT(*) " + FROM_REQUIREMENT + where, params);
 
         if (total == 0 || filter.offset() >= total) {
             return new Page<>(List.of(), total, filter.page(), filter.size());
@@ -114,7 +124,7 @@ public class RequirementPoolQuery {
         pageParams.put("limit", filter.size());
         pageParams.put("offset", filter.offset());
         List<Map<String, Object>> rows = jdbc.list(
-                "SELECT " + COLUMNS + " FROM requirement r WHERE " + where
+                "SELECT " + COLUMNS + " " + FROM_REQUIREMENT + where
                         + " ORDER BY r.updated_at DESC, r.id DESC LIMIT :limit OFFSET :offset",
                 pageParams);
 
@@ -147,7 +157,7 @@ public class RequirementPoolQuery {
                     filter.domainId(), filter.vendorId(), filter.orgId(), filter.dateFrom(),
                     filter.dateTo(), filter.view(), filter.overdue(), pageNo, size,
                     filter.projectId(), filter.productId(), filter.moduleId(),
-                    filter.customFilters());
+                    filter.customFilters(), filter.sprintId());
             Page<View> page = page(slice);
             out.addAll(page.items());
             if (page.items().size() < size || out.size() >= page.total()) {
@@ -160,7 +170,7 @@ public class RequirementPoolQuery {
 
     /** 导出行数校验用：与 page() 完全同一 WHERE，避免两次口径漂移。 */
     public long count(PoolFilter filter) {
-        return jdbc.count("SELECT COUNT(*) FROM requirement r WHERE " + where(filter), params(filter));
+        return jdbc.count("SELECT COUNT(*) " + FROM_REQUIREMENT + where(filter), params(filter));
     }
 
     /**
@@ -175,7 +185,7 @@ public class RequirementPoolQuery {
         params.put("afterId", afterId);
         params.put("limit", Math.min(Math.max(limit, 1), 5000));
         List<Map<String, Object>> rows = jdbc.list(
-                "SELECT " + COLUMNS + " FROM requirement r WHERE " + where(filter)
+                "SELECT " + COLUMNS + " " + FROM_REQUIREMENT + where(filter)
                         + " AND r.id > :afterId ORDER BY r.id LIMIT :limit",
                 params);
         Map<Long, List<String>> actions = actionsByRow(rows);
@@ -274,6 +284,7 @@ public class RequirementPoolQuery {
                 AND (:projectId IS NULL OR r.project_id = :projectId)
                 AND (:productId IS NULL OR r.product_id = :productId)
                 AND (:moduleId IS NULL OR r.module_id = :moduleId)
+                AND (:sprintId IS NULL OR r.sprint_id = :sprintId)
                 """;
         // 项目级隔离（r49）接在最后：与上面所有条件 AND，替换不了任何一个。
         // 管理者得到「:__projRestricted = FALSE」恒真；非管理者得到
@@ -306,6 +317,7 @@ public class RequirementPoolQuery {
         params.put("projectId", filter.projectId());
         params.put("productId", filter.productId());
         params.put("moduleId", filter.moduleId());
+        params.put("sprintId", filter.sprintId());
         if (projectScope != null) {
             projectScope.bind(projectScope.filter(), params);
         }
@@ -413,6 +425,7 @@ public class RequirementPoolQuery {
                 ref.projectCode(), ref.projectName(),
                 Rows.toLong(Rows.object(row, "product_id")), ref.productName(),
                 Rows.toLong(Rows.object(row, "module_id")), ref.moduleName(),
+                Rows.toLong(Rows.object(row, "sprint_id")), Rows.str(row, "sprint_name"),
                 customFields, tags);
     }
 }

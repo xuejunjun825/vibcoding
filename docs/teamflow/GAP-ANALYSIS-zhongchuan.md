@@ -25,7 +25,7 @@
 | **C** | ~~复盘完全没做~~ **已交付（R51，2026-12-02）** | 复盘 5 条（触发条件、类型、字段扩展、闭环跟踪与升级、与需求双向） | 全新模块，独立一轮 |
 | **D** | ~~发布是"准入检查+环境台账"，不是"单据化发布流程"~~ **已交付（R52，2026-12-02）** | 发布 §2 条件必填、§3 提交时间校验、§4 表单字段自定义、§8 两段式发布（用户测试申请→准生产 / 发版申请→生产） | 现有 `deploy_order` 有 `env`/`window_start`/`window_end`，但没有按环境分单据、没有提交时机校验、没有条件必填 |
 
-**本轮之后的进度（2026-12-02）**：D 已由 R52 交付（`deploy_order.order_type` 两张独立单据、`REQ_USER_TEST`/`REQ_PROD_RELEASE` 两条审批链、两段式前置、提交时间窗、涉互联互通强制联调报告、`DEPLOY_*` 两个自定义字段 bizType、`make release-order-verify` 32 条）；C 已由 R51 交付（`retrospective` 三表、PHASE/INCIDENT 两类、五段正文、措施闭环与到期提醒升级、需求/版本双向反查、`make retro-verify` 48 条）；A 已由 R50 交付（`custom_field_def`/`custom_field_value`、6 bizType × 7 valueType、项目级覆盖、列表/详情/导出/筛选四处同源、`make custom-field-verify` 46 条）；B 已由 R49 交付（项目组→项目→产品/模块 + `X-Project-Id` 项目级隔离）。**P0/P1 缺口 A–D 已全部闭环**；剩余为 P1 中的「迭代增强 / 需求池多字段查询 / 测试遗留缺陷登记」等中等项。
+**本轮之后的进度（2026-12-02）**：D 已由 R52 交付（`deploy_order.order_type` 两张独立单据、`REQ_USER_TEST`/`REQ_PROD_RELEASE` 两条审批链、两段式前置、提交时间窗、涉互联互通强制联调报告、`DEPLOY_*` 两个自定义字段 bizType、`make release-order-verify` 32 条）；C 已由 R51 交付（`retrospective` 三表、PHASE/INCIDENT 两类、五段正文、措施闭环与到期提醒升级、需求/版本双向反查、`make retro-verify` 48 条）；A 已由 R50 交付（`custom_field_def`/`custom_field_value`、6 bizType × 7 valueType、项目级覆盖、列表/详情/导出/筛选四处同源、`make custom-field-verify` 46 条）；B 已由 R49 交付（项目组→项目→产品/模块 + `X-Project-Id` 项目级隔离）。**P0/P1 缺口 A–D 已全部闭环**；P1-1「迭代增强」已由 **R53** 交付（`requirement.sprint_id` 需求↔迭代直连、迭代详情需求清单、燃尽图、资源日历与超容量冲突、`make sprint-verify` 38 条）；剩余为 P1 中的「需求池多字段组合查询 / 测试遗留缺陷处置登记」等中等项。
 
 另外三块中等缺口：**迭代**（需求↔迭代直接关联、燃尽图、资源日历与冲突）、**需求池查询**（任意字段组合、按项目组看模块）、**测试遗留缺陷登记措施**。
 

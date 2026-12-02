@@ -388,6 +388,8 @@ export function auditForbiddenDegrade(src) {
     'web/src/components/req/RequirementEditDrawer.vue',
     'web/src/views/req/MergeRequirementDialog.vue',
     'web/src/views/retro/RetroListView.vue',
+    // r53 迭代详情页批量挂载需求时也要按编号/标题搜需求 → 第六处
+    'web/src/views/deliver/IterationDetailView.vue',
   ]
   const unexpectedSite = sites.find((site) => !SEARCH_CALLERS.some((p) => site.startsWith(p)))
   push(

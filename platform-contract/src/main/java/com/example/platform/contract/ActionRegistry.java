@@ -106,6 +106,11 @@ public final class ActionRegistry {
             // ALLOW 集正好是这四个角色 + SUB_BUSINESS_LEADER，因此这里再对域负责人显式 DENY
             // （RbacSeeder.ACTION_DENY_OVERRIDES），其余角色按 req:review 自然推导为 DENY。
             action("req.action.merge_duplicate", "req.pool", "合并重复需求", "req:review"),
+            // r53 迭代增强：需求挂入/移出迭代。挂 req:deliver 的理由与 start_dev 同源——
+            // 它是「交付安排」而不是需求内容编辑；矩阵里 PMO/DEV 持有 req:deliver，PLATFORM_ADMIN
+            // 走 catch-all，因此三者派生 ALLOW；契约 §6 还要求 PRODUCT（PM）ALLOW、DEV 只能挂自己的
+            // 需求，这两条由 RbacSeeder 的显式 ALLOW/RESTRICTED 覆盖表达，QA/VENDOR_PM 保持 DENY。
+            action("req.action.sprint_assign", "req.pool", "需求挂入/移出迭代", "req:deliver"),
 
             // ---- PDR 评审 pdr.review（r41）----
             // 「发起」与「汇总结论」是评审的组织权，沿用 req:review（产品经理/域负责人/PMO 已持有，

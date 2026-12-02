@@ -167,3 +167,8 @@ retro-verify: ## 复盘门禁 S1–S8 共 48 条（建单触发/五段与自定�
 .PHONY: release-order-verify
 release-order-verify: ## 发布单据化门禁 S1–S8 共 32 条（类型/环境 R1、两段式 R2、时间窗 R3、联调报告 R4、自定义字段 R5、独立审批链 R6、回归与负向自检、清理；先 make platform-up && platform-seed 且 flyway=28；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
 	@./scripts/release-order-verify.sh
+
+# ---- r53 迭代增强 (20261202-r53) ----
+.PHONY: sprint-verify
+sprint-verify: ## 迭代增强门禁 S1–S7 共 38 条（迭代生命周期/需求挂载/燃尽图/资源日历/权限隔离/回归/迁移与计数；先 make platform-up && platform-seed && platform-demo-reset 且 flyway=30；--dry-run 免栈只打印清单，--static-only 校验脚本自身，--self-test 只跑变异自检）
+	@./scripts/sprint-verify.sh

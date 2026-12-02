@@ -28,17 +28,17 @@ class RbacSeederTest {
             List.of("me.todo", "me.tasks", "req.pool", "defect.list");
 
     @Test
-    void presetHoldsOneHundredNinetyFiveRowsPerRole() {
+    void presetHoldsOneHundredNinetySixRowsPerRole() {
         int functions = PermissionMatrix.functions().size();
         int pages = MenuRegistry.pages().size();
         int actions = ActionRegistry.actions().size();
         assertEquals(64, functions, "FUNCTION layer is the 64-cell matrix row (r51 +2: retro:view/manage)");
         assertEquals(41, pages, "MENU layer is one row per registered page (r51 +1: retrospectives)");
-        assertEquals(90, actions, "ACTION layer is one row per registered action (r51 +4: retro.action.*)");
+        assertEquals(91, actions, "ACTION layer is one row per registered action (r53 +1: sprint_assign)");
 
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(195, rows.size(), "role " + role);
+            assertEquals(196, rows.size(), "role " + role);
             assertEquals(functions, count(rows, "FUNCTION"), "function rows of " + role);
             assertEquals(pages, count(rows, "MENU"), "menu rows of " + role);
             assertEquals(actions, count(rows, "ACTION"), "action rows of " + role);
@@ -79,7 +79,7 @@ class RbacSeederTest {
         // full 180, and a denied cell is a row carrying 'DENY'.
         for (String role : PermissionMatrix.roles()) {
             List<RbacSeeder.Row> rows = RbacSeeder.preset(role);
-            assertEquals(195, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
+            assertEquals(196, rows.size(), "DENY rows are written, not skipped (role " + role + ")");
         }
         assertTrue(RbacSeeder.preset("QA").stream().anyMatch(row -> row.access().equals("DENY")),
                 "QA must carry at least one explicit DENY row");
@@ -139,7 +139,7 @@ class RbacSeederTest {
         assertEquals(PermissionMatrix.accessFor("VENDOR_PM", "release:plan").name(),
                 single(rows, "FUNCTION", "release:plan").access(),
                 "the override lives on the ACTION layer only");
-        assertEquals(195, rows.size(), "the row count never moves: overrides flip a value, not a row");
+        assertEquals(196, rows.size(), "the row count never moves: overrides flip a value, not a row");
     }
 
     @Test

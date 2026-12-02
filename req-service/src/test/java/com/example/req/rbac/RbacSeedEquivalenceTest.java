@@ -56,8 +56,10 @@ class RbacSeedEquivalenceTest {
         for (String role : PermissionMatrix.roles()) {
             Set<String> denies = RbacSeeder.actionDenyOverrides(role);
             Set<String> allows = RbacSeeder.actionAllowOverrides(role);
+            Set<String> restricts = RbacSeeder.actionRestrictOverrides(role);
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
                 Access expected = allows.contains(action.code()) ? Access.ALLOW
+                        : restricts.contains(action.code()) ? Access.RESTRICTED
                         : denies.contains(action.code()) ? Access.DENY
                         : max(role, action.functionCodes());
                 Access actual = RbacSeeder.actionAccessFor(role, action);
@@ -143,10 +145,11 @@ class RbacSeedEquivalenceTest {
                 "PMO does not hold org:manage, so the allowance cannot come from derivation");
         assertEquals(Access.ALLOW, RbacSeeder.actionAccessFor("PMO", customField));
 
-        // Nobody else carries overrides: the 9 pre-existing rows keep the pure max derivation.
+        // 其余角色没有 override：r24/r40/r53 的每一条都显式列在上面的集合里（PRODUCT 的
+        // sprint_assign 允许、DEV 的 RESTRICTED 各占一个键，因此这里跳过它们而不是放宽断言）。
         for (String role : PermissionMatrix.roles()) {
             if ("VENDOR_PM".equals(role) || "SUB_BUSINESS_LEADER".equals(role) || "DEV".equals(role)
-                    || "PMO".equals(role)) {
+                    || "PMO".equals(role) || "PRODUCT".equals(role)) {
                 continue;
             }
             for (ActionRegistry.ActionDef action : ActionRegistry.actions()) {
@@ -186,9 +189,9 @@ class RbacSeedEquivalenceTest {
     }
 
     @Test
-    void totalRowsAreTwoThousandOneHundredFortyFive() {
-        assertEquals(2145L, rowCount(),
-                "11 roles × (64 functions + 41 pages + 90 actions) seeded rows per tenant");
+    void totalRowsAreTwoThousandOneHundredFiftySix() {
+        assertEquals(2156L, rowCount(),
+                "11 roles × (64 functions + 41 pages + 91 actions) seeded rows per tenant");
     }
 
     private static long rowCount() {

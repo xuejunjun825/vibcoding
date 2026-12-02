@@ -87,7 +87,11 @@ public class RbacSeeder {
      * 因此这里只放一条：PMO × {@code customfield.action.manage} → ALLOW。</p>
      */
     private static final Map<String, Set<String>> ACTION_ALLOW_OVERRIDES = Map.of(
-            "PMO", Set.of("customfield.action.manage"));
+            "PMO", Set.of("customfield.action.manage"),
+            // r53：req.action.sprint_assign 挂 req:deliver，而 PRODUCT（PM）对 req:deliver 是 DENY；
+            // 契约 §6 要求 PM 也能把需求挂入/移出迭代，所以只给这一格开口子，不动 req:deliver 本身
+            // （否则会顺带点亮「开始开发/提交交付/合并/完成」四个动作）。
+            "PRODUCT", Set.of("req.action.sprint_assign"));
 
     /**
      * 角色 × 菜单页的显式 ALLOW 覆盖（r50 起）：与 ACTION 的 ALLOW 覆盖配对使用，缺一不可。
@@ -101,6 +105,21 @@ public class RbacSeeder {
      */
     private static final Map<String, Set<String>> MENU_ALLOW_OVERRIDES = Map.of(
             "PMO", Set.of("admin.custom-fields"));
+
+    /**
+     * 角色 × 动作的显式 RESTRICTED 覆盖（r53 起）：ALLOW 与 DENY 之间的第三档。
+     *
+     * <p>为什么需要它：{@code req.action.sprint_assign} 挂 {@code req:deliver}，DEV 对
+     * {@code req:deliver} 是 ALLOW，若只靠派生会得到「研发能把任意需求挂进迭代」；契约 §6 要求
+     * 「DEV RESTRICTED（只能操作自己负责的需求）」，而矩阵只有 4 档、没有「按行归属收窄」的表达力。
+     * 这和 r48 用 DENY 覆盖表达「基线不是研发职责」是同一手法，只是档位不同。</p>
+     *
+     * <p>落库仍然是 ACTION 行、access='RESTRICTED'：PermissionService 的 min/max 传播会把
+     * RESTRICTED 当成「通过但收窄」，路由表放行、服务层再用 {@code ownerUserId/reporterId}
+     * 收口（见 {@code RequirementSprintService}）。</p>
+     */
+    private static final Map<String, Set<String>> ACTION_RESTRICT_OVERRIDES = Map.of(
+            "DEV", Set.of("req.action.sprint_assign"));
 
     private static final Map<String, Set<String>> ACTION_DENY_OVERRIDES = Map.of(
             // r47 重复合并：req:review 的 ALLOW 集是 PLATFORM_ADMIN / PMO / PRODUCT /
@@ -299,6 +318,9 @@ public class RbacSeeder {
         if (ACTION_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(action.code())) {
             return PermissionMatrix.Access.ALLOW;
         }
+        if (ACTION_RESTRICT_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(action.code())) {
+            return PermissionMatrix.Access.RESTRICTED;
+        }
         if (ACTION_DENY_OVERRIDES.getOrDefault(roleCode, Set.of()).contains(action.code())) {
             return PermissionMatrix.Access.DENY;
         }
@@ -333,6 +355,11 @@ public class RbacSeeder {
     /** 某角色的显式 ACTION ALLOW 覆盖集合（只读，供测试与 s2 对照）。 */
     public static Set<String> actionAllowOverrides(String roleCode) {
         return ACTION_ALLOW_OVERRIDES.getOrDefault(roleCode, Set.of());
+    }
+
+    /** 某角色的显式 ACTION RESTRICTED 覆盖集合（只读，供测试与 s2 对照）。 */
+    public static Set<String> actionRestrictOverrides(String roleCode) {
+        return ACTION_RESTRICT_OVERRIDES.getOrDefault(roleCode, Set.of());
     }
 
     /**

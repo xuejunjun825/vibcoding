@@ -253,6 +253,16 @@ export const NAV_GROUPS: NavGroup[] = [
         functionCode: 'retro:view',
         pageCode: 'retrospectives',
       },
+      {
+        // R53：资源日历挂在协作组，但**不新增**页面码/功能码——沿用迭代页的
+        // req.iteration / task:manage（DESIGN-SPRINT-ENHANCE §6，MenuRegistry 计数 41 不变）。
+        label: '资源日历',
+        to: '/resources/calendar',
+        icon: 'calendar',
+        routeName: 'resource-calendar',
+        functionCode: 'task:manage',
+        pageCode: 'req.iteration',
+      },
     ],
   },
   {

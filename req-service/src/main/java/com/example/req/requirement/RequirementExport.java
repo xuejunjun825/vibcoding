@@ -40,7 +40,8 @@ public class RequirementExport {
     }
 
     /**
-     * 表头（r50 版）：既有 22 列不动，自定义字段按 {@code sortNo} 升序追加在<b>末尾</b>。
+     * 表头（r50/r53 版）：既有 22 列不动，r53 追加 sprintId/sprintName，自定义字段按
+     * {@code sortNo} 升序追加在<b>末尾</b>。
      *
      * <p>列顺序的唯一来源是传入的生效集（{@code CustomFieldService.effective}），不是 Map 的迭代序：
      * {@code cf_} 值本身就是 {@code Map<String,Object>}，按 Map 顺序导出会随 JDK 实现漂移。</p>
@@ -49,7 +50,7 @@ public class RequirementExport {
         StringBuilder line = new StringBuilder("code,type,status,priority,title,parentCode,domainId,"
                 + "assigneeVendorId,ownerUserId,estimateDays,actualDays,mrUrl,expectedDeliveryDate,"
                 + "planEndDate,updatedAt,projectId,projectCode,projectName,productId,productName,"
-                + "moduleId,moduleName");
+                + "moduleId,moduleName,sprintId,sprintName");
         for (CustomFieldViews.DefView def : customFields) {
             line.append(',').append(def.code());
         }
@@ -78,7 +79,8 @@ public class RequirementExport {
                     csv(row.expectedDeliveryDate()), csv(row.planEndDate()), csv(row.updatedAt()),
                     csv(row.projectId()), csv(row.projectCode()), csv(row.projectName()),
                     csv(row.productId()), csv(row.productName()),
-                    csv(row.moduleId()), csv(row.moduleName())));
+                    csv(row.moduleId()), csv(row.moduleName()),
+                    csv(row.sprintId()), csv(row.sprintName())));
             Map<String, Object> values = row.customFields() == null ? Map.of() : row.customFields();
             for (CustomFieldViews.DefView def : customFields) {
                 line.append(',').append(csv(flat(values.get(def.code()))));

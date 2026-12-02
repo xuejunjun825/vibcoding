@@ -75,7 +75,16 @@ public final class ScopeSql {
                     + "JOIN `requirement` __rq ON __rq.id = __rr.requirement_id "
                     + "                       AND __rq.tenant_id = __rr.tenant_id "
                     + "WHERE __rr.tenant_id = {a}tenant_id AND __rr.retro_id = {a}id "
-                    + "  AND __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))");
+                    + "  AND __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))",
+            // r53: a sprint has no vendor column of its own. A vendor sees it iff at least one
+            // requirement in it is the vendor's (owner or assignee) — the same derived rule as
+            // release, following requirement.sprint_id. Without it a vendor account would see
+            // every sprint of the tenant (req.iteration is RESTRICTED for vendors).
+            "sprint",
+            "EXISTS (SELECT 1 FROM `requirement` __rq "
+                    + "WHERE __rq.tenant_id = {a}tenant_id AND __rq.sprint_id = {a}id "
+                    + "  AND (__rq.owner_vendor_id = :" + VENDOR_PARAM
+                    + " OR __rq.assignee_vendor_id = :" + VENDOR_PARAM + "))");
 
     private ScopeSql() {
     }

@@ -33,7 +33,29 @@ public final class DemoFixture {
     public static final String CASE_CODE_PREFIX = "DEMO-C-";
     public static final String DEFECT_CODE_PREFIX = "DEMO-D-";
     public static final String RELEASE_CODE = "DEMO-REL-1";
-    public static final String SPRINT_NAME = "演示迭代-1";
+    /**
+     * r53 演示迭代（契约 §7）：名字就是身份，脚本与文档都按它找行。
+     *
+     * <p>r53 之前只有一个 PLANNING 迭代、起止日跟着「今天」浮动。契约 §7 把迭代钉成固定日历：
+     * 迭代 1 ACTIVE 2026-11-20~2026-12-10、迭代 2 PLANNING 2026-12-11~2026-12-31。固定日期的代价是
+     * 「今天」一旦越过后半段，甘特图会出现逾期红条（脚本里的 {@code overdueGanttRows=0} 会红），
+     * 收益是燃尽图/资源日历的每一天都能手算复核——这正是 r53 验收 S3/S4 要的东西，所以按契约取固定日期。</p>
+     */
+    public static final String SPRINT_NAME = "DEMO-SPRINT-1";
+    public static final String SPRINT2_NAME = "DEMO-SPRINT-2";
+    public static final java.time.LocalDate SPRINT1_START = java.time.LocalDate.of(2026, 11, 20);
+    public static final java.time.LocalDate SPRINT1_END = java.time.LocalDate.of(2026, 12, 10);
+    public static final java.time.LocalDate SPRINT2_START = java.time.LocalDate.of(2026, 12, 11);
+    public static final java.time.LocalDate SPRINT2_END = java.time.LocalDate.of(2026, 12, 31);
+    public static final java.math.BigDecimal SPRINT1_CAPACITY = new java.math.BigDecimal("20.0");
+    public static final java.math.BigDecimal SPRINT2_CAPACITY = new java.math.BigDecimal("15.0");
+    /**
+     * 挂进迭代 1 的 6 条需求（契约 §7「6 需求 + 8 任务」）。任务跨这 6 条需求：R-02/R-03 各有
+     * 两条任务（一条开发、一条当日集中投入，用来制造资源冲突），其余各一条。
+     */
+    public static final java.util.List<String> SPRINT1_REQUIREMENT_CODES =
+            java.util.List.of("DEMO-R-01", "DEMO-R-02", "DEMO-R-03", "DEMO-R-04", "DEMO-R-05", "DEMO-R-06");
+    public static final long SPRINT1_REQUIREMENT_COUNT = 6;
     public static final String PLAN_NAME = "演示回归计划";
     /**
      * r49 四级项目模型的演示主项目：订单中台（契约 §7）。
@@ -64,7 +86,7 @@ public final class DemoFixture {
     /** 期望计数（AC-13）：服务自检与脚本渲染计数表共用同一组数字。 */
     public static final long REQUIREMENT_COUNT = 13;
     public static final long RELEASE_COUNT = 1;
-    public static final long SPRINT_COUNT = 1;
+    public static final long SPRINT_COUNT = 2;
     public static final long TASK_COUNT = 8;
     public static final long MILESTONE_COUNT = 1;
     public static final long CASE_COUNT = 12;
@@ -804,28 +826,37 @@ public final class DemoFixture {
         return rows;
     }
 
-    /** requirementCode, title, assignee, estimateHours, startOffset, dueOffset, status。 */
+    /**
+     * requirementCode, title, assignee, estimateHours, start, due, status, doneAt（null = 未完成）。
+     *
+     * <p>日期固定到契约 §7 的迭代 1 窗口内，{@code doneAt} 是燃尽图的「完成时刻」：DONE 任务若让
+     * {@code updated_at} 取插入时刻，燃尽曲线会在重置当天垂直掉到底，逐日断言就失去意义。两条
+     * 单日任务（dev1 9.5h @12-03、dev2 10h @12-04）刻意放在别人都在空档的日子，资源日历因此
+     * 恰好只有这两条 &gt;8h 冲突，而不是一片红。</p>
+     */
     private static final String[][] TASKS = {
-            {"DEMO-R-01", "订单协同拆分与排期", "pm", "8", "-12", "4", "DONE"},
-            {"DEMO-R-02", "审批流程节点配置", "po1", "6", "-10", "5", "DOING"},
-            {"DEMO-R-03", "审批接口联调", "dev1", "16", "-6", "6", "DOING"},
-            {"DEMO-R-04", "审批页面自测", "dev2", "12", "-5", "7", "TODO"},
-            {"DEMO-R-05", "预警规则建模", "po1", "8", "-8", "8", "TODO"},
-            {"DEMO-R-06", "定时任务调度接入", "dev1", "16", "-4", "9", "TODO"},
-            {"DEMO-R-07", "签收单模板评审", "po1", "4", "-14", "10", "TODO"},
-            {"DEMO-R-08", "回执生成脚本", "dev2", "10", "-10", "11", "DONE"},
+            {"DEMO-R-01", "订单协同拆分与排期", "pm", "8", "2026-11-20", "2026-11-24", "DONE", "2026-11-24T18:00:00"},
+            {"DEMO-R-02", "审批流程节点配置", "po1", "6", "2026-11-30", "2026-12-06", "DOING", null},
+            {"DEMO-R-03", "审批接口联调", "dev1", "16", "2026-11-25", "2026-12-02", "DOING", null},
+            {"DEMO-R-04", "审批页面自测", "dev2", "12", "2026-11-25", "2026-11-27", "DONE", "2026-11-27T18:00:00"},
+            {"DEMO-R-05", "预警规则建模", "po1", "8", "2026-12-02", "2026-12-08", "TODO", null},
+            {"DEMO-R-06", "定时任务调度接入", "dev1", "16", "2026-11-28", "2026-12-01", "DONE", "2026-12-01T18:00:00"},
+            // 资源冲突 1：dev1 当天 9.5h（> 8h 容量）
+            {"DEMO-R-03", "审批接口联调（集中攻坚）", "dev1", "9.5", "2026-12-03", "2026-12-03", "TODO", null},
+            // 资源冲突 2：dev2 当天 10h
+            {"DEMO-R-02", "审批流程节点配置（联调支持）", "dev2", "10", "2026-12-04", "2026-12-04", "TODO", null},
     };
 
     public static List<Object[]> taskRows(Map<String, Long> refs) {
-        LocalDate today = LocalDate.now();
         List<Object[]> rows = new ArrayList<>(TASKS.length);
         for (String[] spec : TASKS) {
             rows.add(new Object[]{
                     spec[0], spec[1], ref(refs, "user:" + spec[2]),
-                    Integer.valueOf(spec[3]),
-                    today.plusDays(Integer.parseInt(spec[4])),
-                    today.plusDays(Integer.parseInt(spec[5])),
-                    spec[6]});
+                    new BigDecimal(spec[3]),
+                    java.time.LocalDate.parse(spec[4]),
+                    java.time.LocalDate.parse(spec[5]),
+                    spec[6],
+                    spec[7] == null ? null : java.time.LocalDateTime.parse(spec[7])});
         }
         return rows;
     }

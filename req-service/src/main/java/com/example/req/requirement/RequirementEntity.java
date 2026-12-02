@@ -119,6 +119,16 @@ public class RequirementEntity {
     @Column(name = "release_id")
     private Long releaseId;
 
+    /**
+     * 需求当前所属迭代（r53 / V30）。{@code null} = 未入迭代。
+     *
+     * <p>只存 id，不存名字：迭代名是 deliver 侧的事实，展示名一律由列表的批量 JOIN
+     * （{@code RequirementPoolQuery}）或详情的单条读（{@code RequirementSprintQuery}）回查，
+     * 避免改名后两处口径分叉。</p>
+     */
+    @Column(name = "sprint_id")
+    private Long sprintId;
+
     @Column(name = "expected_delivery_date")
     private LocalDate expectedDeliveryDate;
 
@@ -221,6 +231,8 @@ public class RequirementEntity {
     public void setSonarProjectKey(String sonarProjectKey) { this.sonarProjectKey = sonarProjectKey; }
     public Long getReleaseId() { return releaseId; }
     public void setReleaseId(Long releaseId) { this.releaseId = releaseId; }
+    public Long getSprintId() { return sprintId; }
+    public void setSprintId(Long sprintId) { this.sprintId = sprintId; }
     public LocalDate getExpectedDeliveryDate() { return expectedDeliveryDate; }
     public void setExpectedDeliveryDate(LocalDate expectedDeliveryDate) { this.expectedDeliveryDate = expectedDeliveryDate; }
     public LocalDate getPlanStartDate() { return planStartDate; }
