@@ -12,7 +12,7 @@
 #                 重复 409 ALREADY_MERGED、跨类型 400、成环 400 MERGE_CYCLE、
 #                 target 已合并 400 TARGET_MERGED、合并通知提报人；
 #   P4 回归（8）  列表含 followCount、详情含 followedByMe、无权限 403、
-#                 自清理残留 0、platform-demo-reset 80/80、
+#                 自清理残留 0、platform-demo-reset 81/81、
 #                 演示示例跟单存在、演示 followCount 与库一致、§7 演示数量 6/2。
 #
 # 用法：
@@ -90,7 +90,7 @@ POOL_MANIFEST=(
     "P4-2|回归：详情 view 含 followedByMe（布尔且与跟单一致）"
     "P4-3|回归：无合并权限账号（vpm1）合并 → 403"
     "P4-4|自清理：本轮需求/跟单/审计/通知残留 0 条"
-    "P4-5|回归：platform-demo-reset 仍 80/80"
+    "P4-5|回归：platform-demo-reset 仍 81/81"
     "P4-6|演示数据含示例跟单（DEMO-R-02 ≥1 条且有 note）"
     "P4-7|演示 followCount 与库一致（DEMO-R-02 API = 行数）"
     "P4-8|演示夹具按 §7 落地（DEMO-R-02 = 6 条，其中 2 条 note）"
@@ -1013,9 +1013,9 @@ check_p4_5() {
     DEMO_RESET_RC="${rc}"
     DEMO_RESET_TAIL="$(printf '%s' "${out}" | tail -n 8)"
     local ok=0
-    if [[ "${rc}" == "0" ]] && printf '%s' "${out}" | grep -q '80/80'; then ok=1; fi
-    pool_ck P4-5 "${ok}" "rc=${rc} 期望 80/80；末尾: $(printf '%s' "${DEMO_RESET_TAIL}" | tr '\n' ' ' | cut -c1-260)" \
-        "platform-demo-reset 必须仍 80/80（契约 §6 P4）：先单独跑 bash scripts/platform-demo-reset.sh 看首个 FAIL，再改重置/夹具"
+    if [[ "${rc}" == "0" ]] && printf '%s' "${out}" | grep -q '81/81'; then ok=1; fi
+    pool_ck P4-5 "${ok}" "rc=${rc} 期望 81/81；末尾: $(printf '%s' "${DEMO_RESET_TAIL}" | tr '\n' ' ' | cut -c1-260)" \
+        "platform-demo-reset 必须仍 81/81（契约 §6 P4）：先单独跑 bash scripts/platform-demo-reset.sh 看首个 FAIL，再改重置/夹具"
 }
 
 check_p4_6() {

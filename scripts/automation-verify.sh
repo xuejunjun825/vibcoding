@@ -16,7 +16,7 @@
 #   - 脚本自声明 AUTOMATION_TOTAL=40，CASE 必须等于 TOTAL，少跑一段就是红；
 #   - 前置缺失（栈没起、admin/vendor1 登录失败）直接 die，不 skip（条件跳过=假绿）；
 #   - 独立 RUN_TAG + EXIT 清理：跑完不残留规则/需求/事件/运行/标签，
-#     demo-reset 之后仍然 80/80（本脚本自己造的数据自己收走）。
+#     demo-reset 之后仍然 81/81（本脚本自己造的数据自己收走）。
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib.sh
@@ -163,10 +163,10 @@ static_checks() {
     fi
 
     local reset="$ROOT/scripts/platform-demo-reset.sh"
-    if grep -q '^TOTAL_CHECKS=80$' "$reset" && [[ "$(grep -c 'AUTO_' "$reset")" -ge 4 ]]; then
-        s_pass "platform-demo-reset 自声明 80 条且含 4 条自动化复核（规则 2 条 + 三表 0 行）"
+    if grep -q '^TOTAL_CHECKS=81$' "$reset" && [[ "$(grep -c 'AUTO_' "$reset")" -ge 4 ]]; then
+        s_pass "platform-demo-reset 自声明 81 条且含 4 条自动化复核（规则 2 条 + 三表 0 行）"
     else
-        s_fail "demo-reset 断言数与自声明不一致" "TOTAL_CHECKS=80 与 CASE 必须同步（TECHNICAL §12.3）"
+        s_fail "demo-reset 断言数与自声明不一致" "TOTAL_CHECKS=81 与 CASE 必须同步（TECHNICAL §12.3）"
     fi
 
     local mk="$ROOT/Makefile"

@@ -93,7 +93,7 @@ rbac-verify: ## r18 三层授权：迁移/注册表三向/种子等价/三序判
 analytics-i18n-verify: ## 分析域中文化：三方一致 + 四页/导出 0 英文枚举码（先 make platform-up；--static-only 免栈）
 	@./scripts/analytics-i18n-verify.sh
 
-platform-demo-reset: ## 四段事务重建演示数据（80 条断言：26 计数键 + 评估 11/0/11 + 非夹具需求 0 + 两条自动化规则 + 演示不变量；先 make platform-up && platform-seed）
+platform-demo-reset: ## 四段事务重建演示数据（81 条断言：26 计数键 + 评估 11/0/11 + 非夹具需求 0 + 两条自动化规则 + 演示不变量 + 临时租户残留 0；先 make platform-up && platform-seed）
 	@./scripts/platform-demo-reset.sh
 
 # ---- r29 存量回填 (20261118-r29) ----

@@ -10,6 +10,11 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 # 过去本脚本没有 trap，自建夹具留在演示租户里，后跑的门禁看到的是脏数据。
 # shellcheck source=lib/gate-fixture.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/gate-fixture.sh"
+# r47：临时租户（code LIKE 't2-%'）的谓词/清理/计数只有 scripts/lib/temp-tenants.sh 一份实现。
+# 本脚本每轮建 t2-${RUN_TAG} 做跨租户用例，过去从不删（实测攒到 145 行）；汇总前显式收干净，
+# EXIT trap 的 demo-reset 只是中途失败时的二次兜底，不是主路径。
+# shellcheck source=lib/temp-tenants.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/temp-tenants.sh"
 
 TOTAL=0
 PASS=0
@@ -1392,6 +1397,29 @@ if [[ "$HTTP_CODE" == "400" || "$HTTP_CODE" == "404" ]]; then
 else
     fail "中文 path 段 → HTTP ${HTTP_CODE}（期望 400/404；000 = 网关断连）" \
          "网关对含非 ASCII path 的请求必须完成路由并透传业务错误（r42 边界，TECH-CHANGE §7-2）"
+fi
+
+# =====================================================================
+section "收尾 临时租户清理（r47）：本轮 t2-${RUN_TAG} 必须自己收干净"
+# 谓词与删除都只在 scripts/lib/temp-tenants.sh 一处：这里只组合 purge → left 两个现有函数，不写 SQL。
+# ERR/return 1 表示计数不可信（DB 不可连、表清单缺必备表），绝不能当成「残留 0」的绿。
+R47_PURGED="" R47_LEFT="" R47_TOTAL_AFTER=""
+if R47_PURGED="$(temp_tenant_purge)"; then
+    if R47_LEFT="$(temp_tenant_left)"; then
+        R47_TOTAL_AFTER="$(temp_tenant_total)" || R47_TOTAL_AFTER="<取不到>"
+        if [[ "${R47_LEFT}" == "0" ]]; then
+            pass "临时租户已清理：purge=${R47_PURGED} 行，残留 0（code LIKE '${TEMP_TENANT_CODE_LIKE}'），sys_tenant 总行数→${R47_TOTAL_AFTER}"
+        else
+            fail "临时租户残留 ${R47_LEFT} 行（code LIKE '${TEMP_TENANT_CODE_LIKE}'，期望 0）" \
+                 "scripts/lib/temp-tenants.sh 是唯一清理入口；可能有并行门禁在写，确认后重跑本脚本"
+        fi
+    else
+        fail "临时租户残留计数不可信（temp_tenant_left 失败）" \
+             "scripts/lib/temp-tenants.sh 输出 ERR 表示 DB 不可连或查询失败，不是 0：先 make platform-up"
+    fi
+else
+    fail "临时租户清理失败（temp_tenant_purge 返回非 0）" \
+         "scripts/lib/temp-tenants.sh 输出 ERR 表示计数/删除不可信或表清单缺 sys_role/sys_user/sys_role_permission（零删除）：先 make platform-up && make platform-seed"
 fi
 
 # =====================================================================

@@ -38,17 +38,24 @@
 #   （R1 P0/P1 新建通知域负责人、R2 大需求自动打标）。本脚本新增 4 条复核：规则 enabled=2、
 #   R1 触发+作用域+条件、R2 条件+动作、三张自动化表复位 0 行（断言数 76 → 80）。
 #   顺序不可交换：规则先落库，worker 会给 Tx3 的 deliver 事件打上「大需求」标签，requirement_tag 就不是 0 行。
+# 20261203-r47：门禁临时租户（code LIKE 't2-%'）清理。platform-verify 每轮建一个 t2-<RUN_TAG> 租户
+#   从不删除，sys_tenant 实测攒到 146 行（145 个 t2-* + 1 个 t1）。清理逻辑只在
+#   scripts/lib/temp-tenants.sh 一处（谓词/表清单/删除同源），本脚本是每个写门禁 teardown 的公共出口
+#   （gate-fixture 的 EXIT trap 就调它），清在这里等于所有门禁自动受益。新增第 81 条复核：
+#   删除前数 → purge → 残留 0 且 code='t1' 仍存在。必须放在最后一次 reset_once 之后：早删等于没删。
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/temp-accounts.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/temp-tenants.sh"
 
 FAIL=0
 CASE=0
-# 本脚本固定 80 项断言（r26 起 66 → 69；r30 加账号基线 1 项 → 70；r32 演示链 4 项 → 74；
-# r34 加「非夹具需求 0 条」1 项 → 75；r37 加停用账号清理 1 项 → 76；r39 加自动化规则 4 项 → 80）。
+# 本脚本固定 81 项断言（r26 起 66 → 69；r30 加账号基线 1 项 → 70；r32 演示链 4 项 → 74；
+# r34 加「非夹具需求 0 条」1 项 → 75；r37 加停用账号清理 1 项 → 76；r39 加自动化规则 4 项 → 80；
+# r47 加临时租户残留清理 1 项 → 81）。
 # 断言只增：新增/删除断言时同步改这里，末尾会校验实际执行数 == 声明数，漂移直接红——否则
-# 「80/80」会变成一句没人维护的祝福。
-TOTAL_CHECKS=80
+# 「81/81」会变成一句没人维护的祝福。
+TOTAL_CHECKS=81
 FAIL_TRANSPORT=0
 FAIL_API=0
 FAIL_ASSERT=0
@@ -788,17 +795,32 @@ P_R37="$(temp_protected_active_count)" || P_R37="ERR"
   || fail "r37 停用账号：DISABLED ${D_R37}（期望 0）/ 种子 ACTIVE ${P_R37}（期望 14）" \
           "先 bash scripts/legacy-probe-purge.sh 看首个报错；种子缺失=先 make platform-seed"
 
+# r47 第 81 条：门禁临时租户清理（唯一谓词 code LIKE 't2-%'，t1 永不匹配）。
+# 删除只走 scripts/lib/temp-tenants.sh：谓词、子表清单（information_schema 动态取）、
+# 「先子后父 / 单次批量」都在那一处，本脚本只组合它导出的函数，不再抄任何 SQL——
+# 抄一份就会重演 r36/r37「断言查的谓词」与「清理删的谓词」各自演化的老路。
+# 顺序仍是「最后一次 reset_once 之后」：早删等于没删。第二次连跑 purged 应为 0（幂等）。
+R47_TOTAL_BEFORE="$(temp_tenant_total)" || R47_TOTAL_BEFORE="ERR"
+R47_PURGED="$(temp_tenant_purge)" || R47_PURGED="ERR"
+R47_LEFT="$(temp_tenant_left)" || R47_LEFT="ERR"
+R47_TOTAL_AFTER="$(temp_tenant_total)" || R47_TOTAL_AFTER="ERR"
+R47_T1="$(db_count sys_tenant "code = 't1'")"
+[[ "${R47_LEFT}" == "0" && "${R47_T1}" == "1" ]] \
+  && pass "r47 临时租户残留 0（purged=${R47_PURGED}，sys_tenant ${R47_TOTAL_BEFORE}→${R47_TOTAL_AFTER}，t1 保留）" \
+  || fail "r47 临时租户：残留 ${R47_LEFT}（期望 0）/ t1 ${R47_T1:-<空>}（期望 1）/ sys_tenant ${R47_TOTAL_BEFORE}→${R47_TOTAL_AFTER}" \
+          "清理只准在 scripts/lib/temp-tenants.sh 一处（谓词 t2-% / 表清单 / 先子后父）；DB 不可连先 make platform-up，连接参数用 PLATFORM_DB_* 覆盖"
+
 # ---------------------------------------------------------------- 结果
 
 if (( CASE != TOTAL_CHECKS )); then
-    err "断言数漂移: 实际执行 ${CASE} 项，声明 ${TOTAL_CHECKS} 项——增删断言时必须同步 TOTAL_CHECKS，否则 80/80 口径失效"
+    err "断言数漂移: 实际执行 ${CASE} 项，声明 ${TOTAL_CHECKS} 项——增删断言时必须同步 TOTAL_CHECKS，否则 81/81 口径失效"
     exit 1
 fi
 if (( FAIL > 0 )); then
     err "platform-demo-reset: ${CASE} 项中 ${FAIL} 项失败（transport ${FAIL_TRANSPORT} / api ${FAIL_API} / assert ${FAIL_ASSERT}）"
     err "失败分类：transport = 栈或网络层（先 make platform-up 后重跑）；api = 接口语义；assert = 数据未回演示态"
     err "提示：assert 类若只有个别计数偏移（如需求 16 条、test_strategy 1 行），先确认没有第二个写者"
-    err "      在同一条演示栈上并发（另一次 reset/seed/门禁探针）——重置本身幂等，独占重跑即应回到 80/80"
+    err "      在同一条演示栈上并发（另一次 reset/seed/门禁探针）——重置本身幂等，独占重跑即应回到 81/81"
     err "重跑: bash scripts/platform-demo-reset.sh"
     exit 1
 fi
