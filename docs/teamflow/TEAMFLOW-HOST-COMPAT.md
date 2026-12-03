@@ -38,3 +38,8 @@ dsh plugin --profile desktop add dsh-plugin-teamflow@0.3.5
 
 - `engines.dsh` 仍为 `>=0.2.1-rc.5 <0.3.0`，0.3.5 覆盖当前宿主，无需版本豁免。
 - 手工补丁（改 `lib/host.mjs` 的 `providerName` 与两处 `startActivation`）在升级前已还原，避免与 0.3.5 冲突。
+
+## 验证结果（2026-12-03）
+
+- 重启 DSH 后实测：`teamflow_start` 返回 `runId=tf-mx6tvp8h-ekhw8y, status=running` —— 流水线正常起跑，故障已修复。
+- 验证 run 随后 `teamflow_cancel` 取消（只为自检，不产出代码）。
