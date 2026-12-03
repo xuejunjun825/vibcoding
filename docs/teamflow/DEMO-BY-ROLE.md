@@ -554,3 +554,29 @@ bash scripts/custom-field-verify.sh --static-only   # 17 条静态自检
 
 **验证**：`make legacy-defect-verify`（41 条 S1–S8）。
 截图：`docs/teamflow/demo-shots/r55-{1-list,2-dialog,3-card}.png`。
+
+## 4.21 逾期中心与工作量视图（r56 新增）
+
+**入口**：协作 → 逾期中心（`/attention`，页面码 `attention.center`，功能码 `attention:view`；读对全员开放，数据按域/厂商/项目/组织可见范围收窄）。
+
+**能看什么**：
+- 五类对象按截止日与今天比较纳入：需求（`expected_delivery_date`）、迭代（`end_date`）、缺陷（`expected_fix_date`）、发布单（关联版本计划发布日）、复盘措施（`due_date`）；到期日 < 今天且未到终态才算逾期。
+- 排序：逾期天数降序 → 严重级升序；超过 7 天红字加粗。
+- KPI：逾期总数 / 最久逾期天数 / 待处理工作量（小时）；「本周新增逾期」服务端暂无该字段，显示 `—`。
+- 工作量视图：按人 / 按域 × 本周 / 本月，列 = 分配工时、已完成、未完成、逾期条数（未完成 = 分配 − 已完成，页面计算）。
+
+**演示数据（`make platform-demo-reset` 之后）**：需求 `DEMO-R-06` 1 天、缺陷 `DEMO-D-04` 3 天 / `DEMO-D-06` 1 天、复盘措施 `RTO-DEMO-1-2` 2 天 —— 逾期总数 4（需求 1 / 缺陷 2 / 复盘 1）；工作量 3 人 / 分配 65.5h / 已完成 16.0h / 未完成 49.5h。
+
+**演示脚本（3 分钟）**：
+1. 打开逾期中心 → 说清「五类对象、一张清单、统一红标」；
+2. 类型选「缺陷 + 复盘措施」→ URL 带筛选，刷新仍是同一屏；
+3. 点「立即提醒」→ toast「已提醒 N 人」；再点一次 → 「今日已提醒，无新增」（每人每天一条）；
+4. 工作量切「按域 / 本月」→ 订单管理 41.5h、库存管理 24.0h。
+
+**服务端硬约束（可现场验）**：
+- `POST /attention/reminder-scan` 仅 PLATFORM_ADMIN / PMO，其他角色 403 `SCAN_FORBIDDEN`；
+- `workload?groupBy=BOGUS` → 400 `VALIDATION_FAILED`；`from>to` → 400；
+- `items?type=BOGUS` → 400，`detail.allowed` 列出五类；
+- 厂商账号只见本厂商对象（vendor1 2 条、vendor2 0 条）。
+
+**门禁**：`make attention-verify`（54 条 S1–S8，含五类边界、排序分页、隔离、提醒幂等、计数与自检）。

@@ -102,7 +102,7 @@ ROLE_ROWS="$(one "SELECT COUNT(*) FROM sys_role WHERE tenant_id = ${TENANT_ID}")
 check_eq "t1 的 sys_role = 11 个内置角色（r24 起 VENDOR_PM）" 11 "${ROLE_ROWS}" \
     "V13 只保证 VENDOR_PM 角色行存在；行数少了说明迁移没跑（make platform-up）"
 
-check_eq "sys_menu = 41（MenuRegistry 页面数）" 41 \
+check_eq "sys_menu = 42（MenuRegistry 页面数）" 42 \
     "$(one "SELECT COUNT(*) FROM sys_menu")" \
     "RbacSeeder.seedRegistries 未跑或漏页"
 
@@ -110,23 +110,23 @@ check_eq "sys_action = 93（ActionRegistry 动作数）" 93 \
     "$(one "SELECT COUNT(*) FROM sys_action")" \
     "RbacSeeder.seedRegistries 未跑或漏动作"
 
-check_eq "t1 的 sys_role_permission = 2178 行（704+451+1023）" 2178 \
+check_eq "t1 的 sys_role_permission = 2200 行（715+462+1023）" 2200 \
     "$(one "SELECT COUNT(*) FROM sys_role_permission WHERE tenant_id = ${TENANT_ID}")" \
     "RbacBootstrap/RbacSeeder.seedTenant 未补齐；先看 req-service 启动日志的 ERROR"
 
 MIX="$(one "SELECT COUNT(*) FROM (
         SELECT subject_type, COUNT(*) AS c FROM sys_role_permission
          WHERE tenant_id = ${TENANT_ID} GROUP BY subject_type) x
-       WHERE (subject_type = 'FUNCTION' AND c = 704)
-          OR (subject_type = 'MENU'     AND c = 451)
+       WHERE (subject_type = 'FUNCTION' AND c = 715)
+          OR (subject_type = 'MENU'     AND c = 462)
           OR (subject_type = 'ACTION'   AND c = 1023)")"
-check_eq "分布 704 FUNCTION / 451 MENU / 1023 ACTION" 3 "${MIX}" \
-    "每层行数必须等于 11 角色 × 64/41/93"
+check_eq "分布 715 FUNCTION / 462 MENU / 1023 ACTION" 3 "${MIX}" \
+    "每层行数必须等于 11 角色 × 65/42/93"
 
 THIN="$(one "SELECT COUNT(*) FROM (
         SELECT role_id, COUNT(*) AS c FROM sys_role_permission
-         WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x WHERE c <> 198")"
-check_eq "每个角色恰好 198 行（64+41+93 之外无缺口）" 0 "${THIN}" \
+         WHERE tenant_id = ${TENANT_ID} GROUP BY role_id) x WHERE c <> 200")"
+check_eq "每个角色恰好 200 行（65+42+93 之外无缺口）" 0 "${THIN}" \
     "授权行必须写满：缺行在判定里等价于 DENY，会让内置角色突然失权"
 
 # ---------------------------------------------------------------- 4. 迁移版本与全租户
@@ -139,8 +139,8 @@ check_eq "Flyway 最新成功版本 = 32" 32 "${FLYWAY}" \
 BAD_TENANTS="$(one "SELECT COUNT(*) FROM (
         SELECT t.id FROM sys_tenant t
           LEFT JOIN sys_role_permission p ON p.tenant_id = t.id
-         GROUP BY t.id HAVING COUNT(*) <> 2178) x")"
-check_eq "所有租户都补齐 2178 行（RbacBootstrap 遍历全部租户）" 0 "${BAD_TENANTS}" \
+         GROUP BY t.id HAVING COUNT(*) <> 2200) x")"
+check_eq "所有租户都补齐 2200 行（RbacBootstrap 遍历全部租户）" 0 "${BAD_TENANTS}" \
     "新租户由 TenantProvisioner 同事务种子；存量租户由 RbacBootstrap.seedAllTenants 补齐"
 
 # ---------------------------------------------------------------- 汇总
@@ -155,4 +155,4 @@ if (( PASS != TOTAL )); then
     exit 1
 fi
 report_counts
-ok "s0-schema-migration: ${PASS}/${TOTAL} 项通过（V13 形状 + 41/64/93/2178）"
+ok "s0-schema-migration: ${PASS}/${TOTAL} 项通过（V13 形状 + 42/65/93/2200）"

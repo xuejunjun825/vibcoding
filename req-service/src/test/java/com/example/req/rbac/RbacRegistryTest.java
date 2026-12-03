@@ -22,11 +22,11 @@ class RbacRegistryTest {
 
     @Test
     void pageRegistryHasFortyOneUniquePagesInSixModules() {
-        assertEquals(41, MenuRegistry.pages().size(),
-                "r51 appends the retrospectives page to r50's 40");
-        assertEquals(41, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
-        assertEquals(6, MenuRegistry.modules().size(), "41 pages grouped in 6 modules");
-        assertEquals(40, MenuRegistry.pages().stream()
+        assertEquals(42, MenuRegistry.pages().size(),
+                "r56 appends the attention center page to r55's 41");
+        assertEquals(42, new HashSet<>(MenuRegistry.codes()).size(), "page codes must be unique");
+        assertEquals(6, MenuRegistry.modules().size(), "42 pages grouped in 6 modules");
+        assertEquals(41, MenuRegistry.pages().stream()
                 .map(MenuRegistry.MenuPage::routeName).distinct().count(),
                 "route names are unique except /requirements, which two pages share");
         assertTrue(MenuRegistry.isRegistered("admin.roles"));
@@ -103,10 +103,10 @@ class RbacRegistryTest {
             bound.addAll(page.functionCodes());
         }
         List<String> unbound = MenuRegistry.unboundFunctionCodes();
-        assertEquals(64, all.size(), "the matrix authorises 64 function codes (r51 +2: retro:view/manage)");
-        assertEquals(33, bound.size(), "33 are bound to a page (r51: retrospectives binds retro:view)");
+        assertEquals(65, all.size(), "the matrix authorises 65 function codes (r56 +1: attention:view)");
+        assertEquals(34, bound.size(), "34 are bound to a page (r56: attention.center binds attention:view)");
         assertEquals(31, unbound.size(), "the other 31 are the group the admin tree now shows");
-        assertEquals(all.size(), bound.size() + unbound.size(), "bound + unbound == 64");
+        assertEquals(all.size(), bound.size() + unbound.size(), "bound + unbound == 65");
         assertTrue(new HashSet<>(all).containsAll(unbound), "unbound must come from the matrix");
         Set<String> overlap = new HashSet<>(bound);
         overlap.retainAll(unbound);

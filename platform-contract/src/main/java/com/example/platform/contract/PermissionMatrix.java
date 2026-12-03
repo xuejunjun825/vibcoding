@@ -132,7 +132,11 @@ public final class PermissionMatrix {
             // retro:view 是页面码（11 个角色全开，厂商只读也意味着能进页面）；
             // retro:manage 是写口（建单/改单/改状态），分配见 build() 末尾。
             "retro:view",
-            "retro:manage");
+            "retro:manage",
+            // ---- r56 逾期中心（append-only；DESIGN-ATTENTION-CENTER §6）----
+            // 只有一个页面码：读清单/汇总/工作量都只看它。reminder-scan 不新增动作码
+            // （动作数保持 93），它复用服务层的 ADMIN/PMO 判断，因此这里没有配套写口。
+            "attention:view");
 
     /**
      * Role codes, matching PRD §6.1 and {@code sys_role.code} seeded by SeedService.
@@ -441,6 +445,15 @@ public final class PermissionMatrix {
                 "defect:handle", "defect:board", "qualitymetric:view", "WIKI_VIEW",
                 "GANTT_VIEW", "PORTAL_VIEW", "REPORT_VIEW", "notification:read");
         restrict(matrix, "VENDOR_PM", "trace:view");
+
+        // ---- r56: 逾期中心（append-only）----
+        // attention:view 对十一个角色全开，语义与 retro:view 相同：它是「能不能进逾期中心」，
+        // 不是「能看到哪些对象」——行级范围由 DataScope（domain/vendor/org）收口，而清单本身
+        // 就是「你范围内已经该结束却没结束的东西」，按角色关掉读页面只会让责任人看不见自己的
+        // 逾期项（契约 §6「读走页面码 attention.center」）。PLATFORM_ADMIN 已由 catch-all 持有。
+        for (String role : ROLES) {
+            allow(matrix, role, "attention:view");
+        }
 
         Map<String, Map<String, Access>> frozen = new LinkedHashMap<>();
         matrix.forEach((role, row) -> frozen.put(role, Map.copyOf(row)));

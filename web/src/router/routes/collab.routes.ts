@@ -20,6 +20,19 @@ const collabRoutes: RouteRecordRaw[] = [
     meta: { title: '甘特', navKey: 'gantt', functionCode: 'GANTT_VIEW' },
   },
   {
+    // R56 逾期中心：只读聚合 + 一次性提醒；清单与工作量视图同页，没有 :id 详情路由。
+    // 页面码 attention.center 与侧栏项一一对应，深链刷新时准入守卫直接取这里的 pageCode。
+    path: '/attention',
+    name: 'attention-center',
+    component: () => import('@/views/collab/AttentionCenterView.vue'),
+    meta: {
+      title: '逾期中心',
+      navKey: 'attention-center',
+      functionCode: 'attention:view',
+      pageCode: 'attention.center',
+    },
+  },
+  {
     path: '/wiki',
     name: 'wiki',
     component: () => import('@/views/collab/WikiView.vue'),

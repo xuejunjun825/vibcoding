@@ -874,6 +874,24 @@ Flyway <strong>30</strong>。门禁 <code>make sprint-verify</code>
 task 没清，污染了「开箱 9.5h 冲突」断言（门禁前先 reset，自测也要
 teardown）；②沙箱 write 不了 <code>~/.m2</code>，门禁里的 maven 必须带
 <code>-o -Dmaven.repo.local=$ROOT/.m2/repository</code>；③页级收口的写口（<code>PUT /sprints/{id}</code>）前端不要用别的动作码当判据。</p></li>
+<li><p>逾期中心与工作量视图（r56，2026-12-02）：五类对象（需求
+<code>expected_delivery_date</code> / 迭代 <code>end_date</code> / 缺陷
+<code>expected_fix_date</code> / 发布单按关联版本计划发布日 / 复盘措施
+<code>due_date</code>）到期日<strong>小于今天</strong>且未到终态才纳入，判定集中在
+<code>deliver-service/src/main/java/com/example/deliver/attention/AttentionOverdueCatalog.java</code>；排序
+<code>overdueDays DESC → severity ASC → id ASC</code>；<strong>读对全员开放、数据按可见范围收窄</strong>（<code>attention.center</code>/<code>attention:view</code>
+给 11 个内置角色），提醒扫描限 ADMIN/PMO（403
+<code>SCAN_FORBIDDEN</code>），提醒按「人 ×
+天」幂等（<code>type=ATTENTION_OVERDUE</code>、<code>biz_id=userId</code>）。计数：页
+<strong>42</strong>、功能码 <strong>65</strong>、动作 93、每角色
+<strong>200</strong>、授权 <strong>2200</strong>、分布
+715/462/1023、Flyway <strong>32（无迁移）</strong>；门禁
+<code>make attention-verify</code> <strong>54</strong>
+条。两条教训：①门禁里「阈值型」断言不要用字符串等值（<code>rows&gt;=1</code>
+vs <code>rows=3</code> 永远红），先算 <code>ok</code>
+再等值；②跨类型聚合的 <code>sum(overdueCount)</code>
+只会统计「有负责人」的对象，必然 ≤
+<code>summary.total</code>，断言要写成区间而不是相等。</p></li>
 <li><p>产品需求评审 + 厂商工时评估（r46，2026-11-25）：PDR
 流程由「拆出来就评估/排期」改为 <strong>评审 → 指派厂商 → 厂商评估 →
 排期 → 拆 RD</strong> 四道顺序门（<code>PDR_REVIEW_REQUIRED</code> /

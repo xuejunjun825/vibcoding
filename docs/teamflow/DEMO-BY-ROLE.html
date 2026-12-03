@@ -81,6 +81,9 @@ id="toc-419-需求池多字段组合查询--可保存视图r54-新增">4.19
 <li><a href="#420-测试遗留缺陷处置r55-新增"
 id="toc-420-测试遗留缺陷处置r55-新增">4.20 测试遗留缺陷处置（r55
 新增）</a></li>
+<li><a href="#421-逾期中心与工作量视图r56-新增"
+id="toc-421-逾期中心与工作量视图r56-新增">4.21 逾期中心与工作量视图（r56
+新增）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="平台功能总览与角色演示手册">平台功能总览与角色演示手册</h1>
@@ -1656,4 +1659,47 @@ DEMO-REL-1、<code>DEMO-D-06</code> = 未登记。</li>
 <p><strong>验证</strong>：<code>make legacy-defect-verify</code>（41 条
 S1–S8）。
 截图：<code>docs/teamflow/demo-shots/r55-{1-list,2-dialog,3-card}.png</code>。</p>
+<h2 id="421-逾期中心与工作量视图r56-新增">4.21 逾期中心与工作量视图（r56
+新增）</h2>
+<p><strong>入口</strong>：协作 →
+逾期中心（<code>/attention</code>，页面码
+<code>attention.center</code>，功能码
+<code>attention:view</code>；读对全员开放，数据按域/厂商/项目/组织可见范围收窄）。</p>
+<p><strong>能看什么</strong>：</p>
+<ul>
+<li>五类对象按截止日与今天比较纳入：需求（<code>expected_delivery_date</code>）、迭代（<code>end_date</code>）、缺陷（<code>expected_fix_date</code>）、发布单（关联版本计划发布日）、复盘措施（<code>due_date</code>）；到期日
+&lt; 今天且未到终态才算逾期。</li>
+<li>排序：逾期天数降序 → 严重级升序；超过 7 天红字加粗。</li>
+<li>KPI：逾期总数 / 最久逾期天数 /
+待处理工作量（小时）；「本周新增逾期」服务端暂无该字段，显示
+<code>—</code>。</li>
+<li>工作量视图：按人 / 按域 × 本周 / 本月，列 =
+分配工时、已完成、未完成、逾期条数（未完成 = 分配 −
+已完成，页面计算）。</li>
+</ul>
+<p><strong>演示数据（<code>make platform-demo-reset</code>
+之后）</strong>：需求 <code>DEMO-R-06</code> 1 天、缺陷
+<code>DEMO-D-04</code> 3 天 / <code>DEMO-D-06</code> 1 天、复盘措施
+<code>RTO-DEMO-1-2</code> 2 天 —— 逾期总数 4（需求 1 / 缺陷 2 / 复盘
+1）；工作量 3 人 / 分配 65.5h / 已完成 16.0h / 未完成 49.5h。</p>
+<p><strong>演示脚本（3 分钟）</strong>：</p>
+<ol type="1">
+<li>打开逾期中心 → 说清「五类对象、一张清单、统一红标」；</li>
+<li>类型选「缺陷 + 复盘措施」→ URL 带筛选，刷新仍是同一屏；</li>
+<li>点「立即提醒」→ toast「已提醒 N 人」；再点一次 →
+「今日已提醒，无新增」（每人每天一条）；</li>
+<li>工作量切「按域 / 本月」→ 订单管理 41.5h、库存管理 24.0h。</li>
+</ol>
+<p><strong>服务端硬约束（可现场验）</strong>：</p>
+<ul>
+<li><code>POST /attention/reminder-scan</code> 仅 PLATFORM_ADMIN /
+PMO，其他角色 403 <code>SCAN_FORBIDDEN</code>；</li>
+<li><code>workload?groupBy=BOGUS</code> → 400
+<code>VALIDATION_FAILED</code>；<code>from&gt;to</code> → 400；</li>
+<li><code>items?type=BOGUS</code> → 400，<code>detail.allowed</code>
+列出五类；</li>
+<li>厂商账号只见本厂商对象（vendor1 2 条、vendor2 0 条）。</li>
+</ul>
+<p><strong>门禁</strong>：<code>make attention-verify</code>（54 条
+S1–S8，含五类边界、排序分页、隔离、提醒幂等、计数与自检）。</p>
 </div></body></html>

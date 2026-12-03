@@ -243,14 +243,14 @@ async function main() {
   else bad(`vendor1 仍可见: ${vendorLeaked.join('、')}`,
     '厂商账号不作用例：用例库 nav 项 internalOnly + 路由 meta.internalOnly 双重拦截')
 
-  // A14：vendor1 可见 需求池/缺陷；且每个角色可见数在 [2, 41]
+  // A14：vendor1 可见 需求池/缺陷；且每个角色可见数在 [2, 42]
   const vendorSees = ['需求池', '缺陷'].filter((l) => visible('vendor1', l))
   const rangeBad = ROLES.map((r) => r.user).filter((u) => {
     const n = (visibleByRole.get(u) || []).length
     return n < 2 || n > sidebar.length
   })
   if (vendorSees.length === 2 && rangeBad.length === 0) {
-    ok('vendor1 可见 需求池/缺陷；8 角色可见数均在 [2, 41] 合理区间')
+    ok('vendor1 可见 需求池/缺陷；8 角色可见数均在 [2, 42] 合理区间')
   } else {
     bad(`vendor1 看不到: ${['需求池', '缺陷'].filter((l) => !visible('vendor1', l)).join('、')}；可见数越界角色: ${rangeBad.join('、')}`,
       '厂商账号仍应看到需求池/缺陷；可见数越界通常意味着 AUTHENTICATED 哨兵判定顺序被打乱')
@@ -259,8 +259,8 @@ async function main() {
   // A15：/auth/me/permissions 的 menus 集合 = 38 个页面码（r18 的 MENU 层已生效；r41 加 pdr.review）
   const adminMenus = menusByRole.get('admin')
   const adminEpoch = epochByRole.get('admin')
-  if (adminMenus && adminMenus.size === 41) {
-    ok(`admin 的 menus 集合 = 41 个页面码（epoch=${adminEpoch}，MENU 层与 FUNCTION 同源）`)
+  if (adminMenus && adminMenus.size === 42) {
+    ok(`admin 的 menus 集合 = 42 个页面码（epoch=${adminEpoch}，MENU 层与 FUNCTION 同源）`)
   } else if (!adminMenus) {
     bad('admin 拿不到 /auth/me/permissions 的 menus 集合',
       'T4 落地后 login 响应须带 epoch + menus（TECHNICAL §7）：否则前端只能按功能码推页面，三层授权形同两层')

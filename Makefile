@@ -182,3 +182,8 @@ sprint-verify: ## 迭代增强门禁 S1–S7 共 38 条（迭代生命周期/需
 .PHONY: legacy-defect-verify
 legacy-defect-verify: ## 测试遗留缺陷处置门禁 S1–S8 共 41 条（版本门/唯一在案/措施枚举/DEFER 目标/WAIVE 门槛/关闭联动/逾期与提醒幂等/隔离权限/负向自检与双口径清理；先 make platform-up && platform-seed && platform-demo-reset 且 flyway=32；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
 	@./scripts/legacy-defect-verify.sh
+
+# ---- r56 逾期中心与工作量视图 (20261202-r56) ----
+.PHONY: attention-verify
+attention-verify: ## 逾期中心与工作量视图门禁 S1–S8 共 54 条（五类判定与边界/排序分页/隔离/workload/提醒幂等/权限与计数/双口径清理与负向自检；先 make platform-up && platform-seed && platform-demo-reset；--dry-run 免栈只打印清单，--static-only 校验脚本自身）
+	@./scripts/attention-verify.sh

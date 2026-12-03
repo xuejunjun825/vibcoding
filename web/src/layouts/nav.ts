@@ -229,6 +229,16 @@ export const NAV_GROUPS: NavGroup[] = [
         pageCode: 'collab.gantt',
       },
       {
+        // R56 逾期中心：五类逾期对象的统一入口（页面码 attention.center / 功能码 attention:view，
+        // 与 DESIGN-ATTENTION-CENTER §6 一致；本页只有一次「立即提醒」的写动作）
+        label: '逾期中心',
+        to: '/attention',
+        icon: 'bell',
+        routeName: 'attention-center',
+        functionCode: 'attention:view',
+        pageCode: 'attention.center',
+      },
+      {
         label: 'Wiki',
         to: '/wiki',
         icon: 'book',

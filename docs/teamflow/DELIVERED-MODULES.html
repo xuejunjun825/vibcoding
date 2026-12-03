@@ -99,6 +99,9 @@ id="toc-25-需求池多字段组合查询--可保存视图r54">25. 需求池多�
 + 可保存视图（r54）</a></li>
 <li><a href="#26-测试遗留缺陷处置r55"
 id="toc-26-测试遗留缺陷处置r55">26. 测试遗留缺陷处置（r55）</a></li>
+<li><a href="#27-逾期中心与工作量视图r56"
+id="toc-27-逾期中心与工作量视图r56">27.
+逾期中心与工作量视图（r56）</a></li>
 </ul></li>
 </ul></div>
 <h1 id="已交付功能模块清单">已交付功能模块清单</h1>
@@ -1473,5 +1476,30 @@ FK，两段 information_schema 守卫）。</li>
 <li><strong>执行方式</strong>：TeamFlow
 宿主仍不可用（子代理注册表为空），本轮由 Agent Teams 离线执行，Lead
 复验与提交。</li>
+</ul>
+<h2 id="27-逾期中心与工作量视图r56">27. 逾期中心与工作量视图（r56）</h2>
+<ul>
+<li><strong>范围</strong>：五类对象（需求/迭代/缺陷/发布单/复盘措施）的逾期统一聚合
++ 工作量视图 + 每日提醒。</li>
+<li><strong>接口</strong>（deliver-service，网关
+<code>/api/deliver</code>）：<code>GET /attention/summary</code>、<code>GET /attention/items</code>（<code>type</code>/<code>ownerId</code>/<code>domainId</code>/<code>severity</code>/分页）、<code>GET /attention/workload</code>（<code>from</code>/<code>to</code>/<code>groupBy=USER|DOMAIN</code>）、<code>POST /attention/reminder-scan</code>（ADMIN/PMO）。</li>
+<li><strong>判定单点</strong>：<code>deliver-service/src/main/java/com/example/deliver/attention/AttentionOverdueCatalog.java</code>（五类条件、终态集、排序、severity
+来源都在一处）。</li>
+<li><strong>不新增表、无迁移</strong>：Flyway 保持
+<strong>32</strong>；提醒去重靠
+<code>notification</code>（<code>type=ATTENTION_OVERDUE</code>，<code>biz_id=userId</code>，当天）与审计
+<code>ATTENTION_REMINDER_SCAN</code>。</li>
+<li><strong>计数</strong>：页
+<strong>42</strong>（+<code>attention.center</code>）/ 功能码
+<strong>65</strong>（+<code>attention:view</code>）/ 动作
+<strong>93</strong>（不变）/ 每角色 <strong>200</strong> / 授权
+<strong>2200</strong> / FUNCTION <strong>715</strong> / MENU
+<strong>462</strong> / ACTION <strong>1023</strong>。</li>
+<li><strong>门禁</strong>：<code>make attention-verify</code>
+<strong>54</strong> 条（S1 同源、S2 五类边界、S3 排序分页、S4 隔离、S5
+workload、S6 提醒幂等、S7 权限与登记、S8 计数与自检）。</li>
+<li><strong>执行方式</strong>：TeamFlow 宿主 <code>subagents</code>
+注册表仍为空，本轮继续离线 Agent Teams（backend/QA/frontend
+三路并行，Lead 集成与验收）。</li>
 </ul>
 </div></body></html>

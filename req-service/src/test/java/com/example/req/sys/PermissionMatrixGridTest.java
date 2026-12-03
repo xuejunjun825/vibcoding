@@ -24,16 +24,16 @@ import org.junit.jupiter.api.Test;
  * appended 4 analytics/portal codes (PORTAL_VIEW / PORTAL_CONFIG / REPORT_VIEW / REPORT_SHARE)
  * (600), r24 appended the eleventh role {@code VENDOR_PM} (660), r39 appended
  * {@code automation:manage} (671), and r51 appended {@code retro:view} / {@code retro:manage}
- * (11 × 64 = 704).</p>
+ * (11 × 64 = 704), and r56 appended {@code attention:view} (11 × 65 = 715).</p>
  */
 class PermissionMatrixGridTest {
 
     @Test
-    @DisplayName("11 roles × 64 functions: every cell exists and is defined exactly once")
+    @DisplayName("11 roles × 65 functions: every cell exists and is defined exactly once")
     void everyCellIsDefined() {
         List<PermissionMatrix.Cell> cells = PermissionMatrix.cells();
         int expected = PermissionMatrix.roles().size() * PermissionMatrix.functions().size();
-        assertEquals(704, expected, "the matrix is 11 roles × 64 functions");
+        assertEquals(715, expected, "the matrix is 11 roles × 65 functions");
         assertEquals(expected, cells.size(), "cells() must enumerate the whole grid");
         Set<String> seen = new HashSet<>();
         for (PermissionMatrix.Cell cell : cells) {
@@ -47,7 +47,7 @@ class PermissionMatrixGridTest {
     }
 
     @Test
-    @DisplayName("r24/r51: VENDOR_PM is 13 ALLOW + 1 RESTRICTED + 50 DENY, and the old 10 rows did not move")
+    @DisplayName("r24/r51/r56: VENDOR_PM is 14 ALLOW + 1 RESTRICTED + 50 DENY, and the old 10 rows did not move")
     void vendorPmRow() {
         // The whole point of appending the role instead of editing the ten existing rows: the
         // upgrade must not change a single pre-existing cell. Assert the 12 allowed codes by name
@@ -66,13 +66,13 @@ class PermissionMatrixGridTest {
         assertEquals(Set.of("release:plan", "task:manage", "case:manage", "plan:manage",
                         "defect:handle", "defect:board", "qualitymetric:view", "WIKI_VIEW",
                         "GANTT_VIEW", "PORTAL_VIEW", "REPORT_VIEW", "notification:read",
-                        "retro:view"),
-                allowed, "VENDOR_PM must ALLOW exactly these 13 codes (r51 adds retro:view)");
+                        "retro:view", "attention:view"),
+                allowed, "VENDOR_PM must ALLOW exactly these 14 codes (r56 adds attention:view)");
         assertEquals(Set.of("trace:view"), restricted,
                 "trace:view is the only RESTRICTED cell (page visible, rows still narrowed)");
-        assertEquals(13, allowed.size(), "13 ALLOW");
+        assertEquals(14, allowed.size(), "14 ALLOW");
         assertEquals(1, restricted.size(), "1 RESTRICTED");
-        assertEquals(50, denied, "50 DENY cells (64 − 13 ALLOW − 1 RESTRICTED)");
+        assertEquals(50, denied, "50 DENY cells (65 − 14 ALLOW − 1 RESTRICTED)");
 
         // The four page-admission keys are what keeps 版本/迭代/用例/测试计划 pages visible: a DENY
         // here hides the page entirely, and no ACTION override can bring it back.

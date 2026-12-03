@@ -580,6 +580,8 @@ public final class DemoFixture {
     public static final int R_PROJECT_ID = 16;
     public static final int R_PRODUCT_ID = 17;
     public static final int R_MODULE_ID = 18;
+    /** r56：期望交付日（{@link LocalDate}，NULL = 没有约定交付日）。 */
+    public static final int R_EXPECTED_DELIVERY = 19;
 
     /**
      * code, type, parentCode, domain, org, reporter, owner, vendor, title, priority, status,
@@ -673,9 +675,34 @@ public final class DemoFixture {
                     // 历史行（V25 之前的真实数据）就是这种形态；演示数据里 13 条全部有归属。
                     refOrNull(refs, "project:", placement(spec[0])[1]),
                     refOrNull(refs, "product:", placement(spec[0])[2]),
-                    refOrNull(refs, "module:", placement(spec[0])[3])});
+                    refOrNull(refs, "module:", placement(spec[0])[3]),
+                    expectedDeliveryDate(spec[0], today)});
         }
         return rows;
+    }
+
+    /**
+     * r56 逾期中心的演示样本（契约 §7）：<b>只有</b>它们的截止日不是 NULL，且都已经过去。
+     *
+     * <p>把「哪几条演示数据逾期」集中成两个常量/映射而不是散在 SQL 里：门禁要断言
+     * 「REQUIREMENT 1 条 / DEFECT 2 条」时读的是同一份事实，改一处就同时改了夹具与断言。</p>
+     */
+    public static final String OVERDUE_REQUIREMENT_CODE = "DEMO-R-06";
+
+    /** 缺陷 code → 期望修复日相对今天的天数（-3 = D-04 逾期 3 天，-1 = D-06 逾期 1 天）。 */
+    private static final Map<String, Integer> DEFECT_OVERDUE_OFFSETS = Map.of(
+            "DEMO-D-04", -3,
+            "DEMO-D-06", -1);
+
+    /** 期望交付日：{@code DEMO-R-06} = 昨天（overdueDays = 1），其余 NULL。 */
+    public static LocalDate expectedDeliveryDate(String requirementCode, LocalDate today) {
+        return OVERDUE_REQUIREMENT_CODE.equals(requirementCode) ? today.minusDays(1) : null;
+    }
+
+    /** 期望修复日：只有 {@link #DEFECT_OVERDUE_OFFSETS} 里的缺陷有，且都在过去。 */
+    public static LocalDate expectedFixDate(String defectCode, LocalDate today) {
+        Integer offset = DEFECT_OVERDUE_OFFSETS.get(defectCode);
+        return offset == null ? null : today.plusDays(offset);
     }
 
     /**
@@ -924,24 +951,28 @@ public final class DemoFixture {
     };
 
     public static List<Object[]> defectRows(Map<String, Long> refs) {
+        LocalDate today = LocalDate.now();
         List<Object[]> rows = new ArrayList<>(DEFECTS.length);
         for (String[] spec : DEFECTS) {
             rows.add(new Object[]{
                     spec[0], spec[1], spec[2], spec[3], spec[4], spec[5],
                     ref(refs, "domain:" + spec[6]),
-                    spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7])});
+                    spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7]),
+                    expectedFixDate(spec[0], today)});
         }
         return rows;
     }
 
     /** 遗留缺陷行（结构同 {@link #defectRows}，由重置服务挂到 {@link #RELEASE2_CODE} 上）。 */
     public static List<Object[]> legacyDefectRows(Map<String, Long> refs) {
+        LocalDate today = LocalDate.now();
         List<Object[]> rows = new ArrayList<>(LEGACY_DEFECTS.length);
         for (String[] spec : LEGACY_DEFECTS) {
             rows.add(new Object[]{
                     spec[0], spec[1], spec[2], spec[3], spec[4], spec[5],
                     ref(refs, "domain:" + spec[6]),
-                    spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7])});
+                    spec[7].isEmpty() ? null : ref(refs, "user:" + spec[7]),
+                    expectedFixDate(spec[0], today)});
         }
         return rows;
     }

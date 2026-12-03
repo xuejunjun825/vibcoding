@@ -551,6 +551,16 @@ public final class PermissionRouteTable {
                 action("automation.rules", "automation.action.manage")));
         rules.add(rule(null, "^/automation.*$", page("automation.rules")));
 
+        // ---------------------------------------------------------------- attention (r56)
+        // 逾期中心的四条路由共用页面码 attention.center：读清单/汇总/工作量是「能不能进这一页」，
+        // 不是「能不能看某个对象」——行级范围由 ScopeSql 谓词收口（与其它读接口同一条链路）。
+        // reminder-scan 是 POST 但没有动作码：契约 §6 明确「不新增动作」（动作数保持 93），
+        // 它的第二道闸是服务层的 PLATFORM_ADMIN / PMO 判断（非管理者 403 SCAN_FORBIDDEN）。
+        // 因此这两条是 page-only 规则，启动时的 PermissionDeclarationValidator 会把它们
+        // 记进「仅页面作用域」白名单并打印出来——这是刻意的，不是漏声明。
+        rules.add(rule("POST", "^/attention/reminder-scan$", page("attention.center")));
+        rules.add(rule(null, "^/attention.*$", page("attention.center")));
+
         // ---------------------------------------------------------------- attachments
         rules.add(rule(null, "^/attachments.*$",
                 page("req.pool", "defect.list", "test.cases", "collab.wiki")));
