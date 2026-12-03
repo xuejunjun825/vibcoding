@@ -1,0 +1,7 @@
+{
+  "reqId": "req-46",
+  "runId": "tf-mx6tvp8h-ekhw8y",
+  "title": "流水线可用性自检：本轮只为验证流水线能在 dsh 0.2.2 + teamflow 0.3.5 上正常起跑，不需要修改任何代码。请 PRD 只写一条结论「流水线",
+  "mode": "patch",
+  "createdAt": 1796258412223
+}

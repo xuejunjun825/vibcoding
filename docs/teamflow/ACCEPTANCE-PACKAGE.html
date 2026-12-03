@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>整体验收与演示包（2026-12-03）</title>
+<style>
+:root{--primary:#2B6FE5;--text:#1F2329;--body:#4E5969;--muted:#86909C;--border:#E5E6EB;--divider:#F2F3F5;--bg:#F5F7FA}
+*{box-sizing:border-box}body{margin:0;padding:0 40px 80px;background:#fff;color:var(--body);font:400 15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.page{max-width:1560px;margin:0 auto;padding:32px}
+h1,h2,h3,h4{color:var(--text);font-weight:600;line-height:1.4}
+h1{font-size:26px;margin:8px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--divider)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:9px 0}a{color:var(--primary);text-decoration:none}
+ul,ol{margin:8px 0 8px 22px;padding:0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+th{background:#FAFBFC;color:var(--muted);font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--divider);vertical-align:top}
+tr:hover td{background:#F7F9FC}
+code{background:var(--bg);border-radius:4px;padding:1px 5px;font-size:12.5px;color:#C7254E;font-family:"SF Mono",Menlo,monospace}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:var(--text)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--primary);background:#F7F9FC;color:var(--body)}
+img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0}
+.toc{border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin:18px 0 26px;background:#FAFBFC}
+.toc ul{margin:0 0 0 18px}.toc-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+@media print{body{padding:0}.toc{break-inside:avoid}}
+</style></head><body><div class="page">
+<div class="toc"><div class="toc-title">目录</div><ul>
+<li><a href="#整体验收与演示包2026-12-03"
+id="toc-整体验收与演示包2026-12-03">整体验收与演示包（2026-12-03）</a>
+<ul>
+<li><a href="#1-一句话结论" id="toc-1-一句话结论">1. 一句话结论</a></li>
+<li><a href="#2-规模与版本" id="toc-2-规模与版本">2. 规模与版本</a></li>
+<li><a href="#3-验收证据" id="toc-3-验收证据">3. 验收证据</a></li>
+<li><a href="#4-演示资产" id="toc-4-演示资产">4. 演示资产</a></li>
+<li><a href="#5-演示前-5-条命令" id="toc-5-演示前-5-条命令">5. 演示前 5
+条命令</a></li>
+<li><a href="#6-已知边界与残留照实说不藏"
+id="toc-6-已知边界与残留照实说不藏">6.
+已知边界与残留（照实说，不藏）</a></li>
+<li><a href="#7-风险与运维" id="toc-7-风险与运维">7. 风险与运维</a></li>
+<li><a href="#8-复现本验收" id="toc-8-复现本验收">8. 复现本验收</a></li>
+</ul></li>
+</ul></div>
+<h1 id="整体验收与演示包2026-12-03">整体验收与演示包（2026-12-03）</h1>
+<blockquote>
+<p>本文是<strong>对外演示/交付前的总验收单</strong>，不是新需求的
+PRD。它把 r1–r56 的已交付能力、验收证据（门禁 + 单测 +
+构建）、演示资产（视频/截图/账号）和已知边界汇总到一页，便于照着走一遍。
+基线：<code>main</code>（r56 合并后）、数据库
+<code>devops_platform</code>、Flyway 32、演示数据
+<code>make platform-demo-reset</code> 复位后。</p>
+</blockquote>
+<h2 id="1-一句话结论">1. 一句话结论</h2>
+<p>系统已覆盖「需求 → 评审 → 排期 → 拆解 → 工时评估 → 研发交付 → 测试 →
+发布（两段式）→ 质量门/基线 →
+验收关闭」主干，外加<strong>四级主数据与项目级隔离、三层
+RBAC、自定义审批与自动化规则、自定义字段、复盘、逾期中心、自助报表</strong>；本机
+23 套门禁 + 两个服务单测 + 前端构建全绿，可直接演示。</p>
+<h2 id="2-规模与版本">2. 规模与版本</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>数字</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>后端 Java</td>
+<td><strong>633</strong> 文件 / <strong>107,164</strong>
+行（<code>src/main</code>）</td>
+<td><code>platform-*</code> 契约与公共层 + <code>req-service</code> +
+<code>deliver-service</code> + <code>api-gateway</code></td>
+</tr>
+<tr>
+<td>测试</td>
+<td><strong>114</strong> 个 <code>*Test.java</code></td>
+<td>JUnit + JSON 断言</td>
+</tr>
+<tr>
+<td>前端</td>
+<td><strong>180</strong> <code>.vue</code> + <strong>70</strong>
+<code>.ts</code></td>
+<td>Vue3 + Element Plus + ECharts</td>
+</tr>
+<tr>
+<td>数据库</td>
+<td><strong>101</strong> 张表 / <strong>32</strong> 个 Flyway 迁移</td>
+<td>MySQL 9.6，单库多租户（ROW 级隔离）</td>
+</tr>
+<tr>
+<td>页面 / 功能码 / 动作</td>
+<td><strong>42 / 65 / 93</strong></td>
+<td><code>sys_menu</code> / <code>sys_role_permission.FUNCTION</code> /
+<code>sys_action</code></td>
+</tr>
+<tr>
+<td>授权矩阵</td>
+<td><strong>11 角色 × 200 = 2200</strong> 行</td>
+<td>每角色固定 240 槽内 200 条显式档位</td>
+</tr>
+<tr>
+<td>脚本</td>
+<td><strong>45</strong> 个 <code>scripts/*.sh</code>（其中
+<strong>24</strong> 个门禁）</td>
+<td>含 1 个一键 <code>make test</code> 聚合</td>
+</tr>
+<tr>
+<td>截图 / 视频</td>
+<td><strong>82</strong> 张 / <strong>5 组</strong>（18 个文件）</td>
+<td><code>docs/teamflow/demo-shots/</code>、<code>docs/teamflow/demo-video/</code></td>
+</tr>
+</tbody>
+</table>
+<p>版本台账（r1–r56）见 <a
+href="DELIVERED-MODULES.md"><code>DELIVERED-MODULES.md</code></a>
+§0；能力清单见同文 §1–§27。</p>
+<h2 id="3-验收证据">3. 验收证据</h2>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>覆盖</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>demo-reset</code></td>
+<td>复位演示数据</td>
+<td><strong>80/80</strong></td>
+</tr>
+<tr>
+<td><code>platform-verify</code></td>
+<td>主干 AC-1..AC-21</td>
+<td><strong>208/208</strong></td>
+</tr>
+<tr>
+<td><code>platform-test-negative</code></td>
+<td>负向用例（应拒且不落库）</td>
+<td><strong>132/132</strong></td>
+</tr>
+<tr>
+<td><code>access-verify</code></td>
+<td>角色×页面准入 / 隔离 / 导航 / 写按钮</td>
+<td><strong>219/219</strong></td>
+</tr>
+<tr>
+<td><code>rbac-verify</code></td>
+<td>三层 RBAC 与注册表等价</td>
+<td><strong>113/113</strong></td>
+</tr>
+<tr>
+<td><code>collab-verify</code></td>
+<td>协作域（甘特/Wiki/价值流/规则等）</td>
+<td><strong>257/257</strong></td>
+</tr>
+<tr>
+<td><code>pdr-flow-verify</code></td>
+<td>PDR 评审 + 厂商工时评估顺序门</td>
+<td><strong>66/66</strong></td>
+</tr>
+<tr>
+<td><code>pool-ops-verify</code></td>
+<td>需求池运营（相似/跟单/合并）</td>
+<td><strong>33/33</strong></td>
+</tr>
+<tr>
+<td><code>pool-query-verify</code></td>
+<td>多字段组合查询 + 保存视图</td>
+<td><strong>43/43</strong></td>
+</tr>
+<tr>
+<td><code>baseline-verify</code></td>
+<td>需求基线冻结/差异/重拍</td>
+<td><strong>34/34</strong></td>
+</tr>
+<tr>
+<td><code>project-model-verify</code></td>
+<td>项目组/项目/产品/模块 + 项目级隔离</td>
+<td><strong>36/36</strong></td>
+</tr>
+<tr>
+<td><code>retro-verify</code></td>
+<td>项目复盘（措施闭环/提醒）</td>
+<td><strong>48/48</strong></td>
+</tr>
+<tr>
+<td><code>custom-field-verify</code></td>
+<td>自定义字段（6 biz × 7 类型）</td>
+<td><strong>46/46</strong></td>
+</tr>
+<tr>
+<td><code>release-flow-verify</code></td>
+<td>发布分级审批链 + 四段链路</td>
+<td><strong>44/44</strong></td>
+</tr>
+<tr>
+<td><code>release-order-verify</code></td>
+<td>发布单据化（两段式/时间窗/联调报告）</td>
+<td><strong>32/32</strong></td>
+</tr>
+<tr>
+<td><code>change-verify</code></td>
+<td>需求变更单闭环</td>
+<td><strong>46/46</strong></td>
+</tr>
+<tr>
+<td><code>gate-order-verify</code></td>
+<td>门禁自身可信度（顺序/残留/基线）</td>
+<td><strong>21/21</strong></td>
+</tr>
+<tr>
+<td><code>editability-verify</code></td>
+<td>字段可编辑性与变更受控</td>
+<td><strong>30/30</strong></td>
+</tr>
+<tr>
+<td><code>automation-verify</code></td>
+<td>自动化规则（防循环/限流/幂等）</td>
+<td><strong>40/40</strong></td>
+</tr>
+<tr>
+<td><code>sprint-verify</code></td>
+<td>迭代增强（挂载/燃尽/资源日历）</td>
+<td><strong>38/38</strong></td>
+</tr>
+<tr>
+<td><code>legacy-defect-verify</code></td>
+<td>测试遗留缺陷处置</td>
+<td><strong>41/41</strong></td>
+</tr>
+<tr>
+<td><code>attention-verify</code></td>
+<td>逾期中心与工作量</td>
+<td><strong>54/54</strong></td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td>静态纪律（L1–L25）</td>
+<td><strong>25/25</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>以上 23 套于 2026-12-03 在本机逐个真跑（先
+<code>platform-demo-reset</code> 再串联），全部 exit 0；其中
+<code>platform-verify</code> / <code>release-flow-verify</code> /
+<code>gate-order-verify</code> 自带「退出复位 + 基线干净」收尾断言。</p>
+</blockquote>
+<p>单测与构建：</p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mvn -pl req-service -am test</code></td>
+<td><strong>742</strong> 测试，0 失败 0 错误</td>
+</tr>
+<tr>
+<td><code>mvn -pl deliver-service -am test</code></td>
+<td><strong>173</strong> 测试，0 失败 0 错误</td>
+</tr>
+<tr>
+<td><code>web npm run build</code>（vue-tsc + vite）</td>
+<td><strong>0 错误</strong>，<code>built in 9.09s</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-演示资产">4. 演示资产</h2>
+<h3 id="41-视频docsteamflowdemo-video">4.1
+视频（<code>docs/teamflow/demo-video/</code>）</h3>
+<table>
+<thead>
+<tr>
+<th>组</th>
+<th>文件</th>
+<th>时长</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全景配音版</td>
+<td><code>全景配音版/需求全流程-全景演示-配音版.mp4</code></td>
+<td>6:02</td>
+<td><strong>首选</strong>：开场流程图 → 三阶段高亮 → 30
+节点逐点演示，含中文旁白</td>
+</tr>
+<tr>
+<td>分角色串联</td>
+<td><code>roles/0-全流程-分角色串联.mp4</code></td>
+<td>2:42</td>
+<td>6 个角色连续看完</td>
+</tr>
+<tr>
+<td>分角色（6 支）</td>
+<td><code>roles/1-业务方</code>…<code>roles/6-管理员</code></td>
+<td>22–48s</td>
+<td>单个岗位培训</td>
+</tr>
+<tr>
+<td>8 段主链</td>
+<td><code>main-chain/1-需求受理</code>…<code>8-交付验收关闭</code></td>
+<td>26–31s</td>
+<td>按章节讲</td>
+</tr>
+<tr>
+<td>多角色长视频</td>
+<td><code>long/需求全流程-多角色-长视频.mp4</code></td>
+<td>1:45</td>
+<td>无旁白，快速过一遍</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-截图">4.2 截图</h3>
+<p><code>docs/teamflow/demo-shots/</code>（82 张，索引见 <a
+href="demo-shots/INDEX.md"><code>demo-shots/INDEX.md</code></a>）。关键几张：
+r56 逾期中心、r55 遗留缺陷处置、r54 需求池多视图、r53
+迭代燃尽/资源日历、r52 发布两段式、r51 复盘、r50 自定义字段、r49
+项目与产品、pdr 评审中心。</p>
+<h3 id="43-账号密码admin-为-admin12345其余-passw0rd">4.3
+账号（密码：<code>admin</code> 为 <code>Admin@12345</code>，其余
+<code>Passw0rd!</code>）</h3>
+<table>
+<thead>
+<tr>
+<th>账号</th>
+<th>角色</th>
+<th>演示看点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin</code></td>
+<td>PLATFORM_ADMIN</td>
+<td>管理台、权限矩阵、自动化规则、自定义字段</td>
+</tr>
+<tr>
+<td><code>pm</code></td>
+<td>PRODUCT</td>
+<td>审批、评审、拆解、排期、验收关闭</td>
+</tr>
+<tr>
+<td><code>tl1</code></td>
+<td>PMO</td>
+<td>工时评估初审、指派厂商、版本发布</td>
+</tr>
+<tr>
+<td><code>po1</code></td>
+<td>SUB_BUSINESS_LEADER</td>
+<td>二级企业隔离（只看本企业）</td>
+</tr>
+<tr>
+<td><code>biz1</code> / <code>biz2</code></td>
+<td>BUSINESS</td>
+<td>提报、提交审批、跟单</td>
+</tr>
+<tr>
+<td><code>dev1</code> / <code>dev2</code></td>
+<td>DEV</td>
+<td>开始开发、任务、提测、合并完成</td>
+</tr>
+<tr>
+<td><code>qa1</code> / <code>qa2</code></td>
+<td>QA</td>
+<td>用例、测试计划、执行、测试结论</td>
+</tr>
+<tr>
+<td><code>vendor1</code></td>
+<td>PMO + VEN-A</td>
+<td>厂商视角隔离</td>
+</tr>
+<tr>
+<td><code>vpm1</code></td>
+<td>VENDOR_PM</td>
+<td>厂商项目经理只读驾驶舱 + 排期</td>
+</tr>
+<tr>
+<td><code>mgr1</code></td>
+<td>MGMT</td>
+<td>管理层只读视图</td>
+</tr>
+<tr>
+<td><code>suite1</code></td>
+<td>SUB_BUSINESS</td>
+<td>二级企业业务</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-演示前-5-条命令">5. 演示前 5 条命令</h2>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> /Users/xuejunjun/Documents/deepseek-harness/project-1</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-up            <span class="co"># 起 nacos + 网关 + req + deliver + web（末行打印 READY）</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-seed          <span class="co"># 幂等种子（账号/域/厂商/角色/动作）</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-demo-reset    <span class="co"># 演示数据复位（12/13 需求、6 缺陷、2 版本、2 迭代、2 复盘…）</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/platform-verify.sh   <span class="co"># 自检 208 条</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">open</span> http://127.0.0.1:5173        <span class="co"># 登录页（租户 t1）</span></span></code></pre></div>
+<p>演示结束想复位：再跑一次 <code>make platform-demo-reset</code>。
+<strong>注意</strong>：任何门禁脚本都会造/删数据，演示前务必
+<code>platform-demo-reset</code>。</p>
+<h2 id="6-已知边界与残留照实说不藏">6.
+已知边界与残留（照实说，不藏）</h2>
+<ol type="1">
+<li><strong>BI 投屏大屏</strong>（GAP
+P2-2）未做——用户口径是「等业务流程做完再设计」，现主干已闭环，可作为下一轮。</li>
+<li><strong>逾期通知按天去重</strong>（r56）：同一天重复扫描不会重复通知，跨天会再发一次。</li>
+<li><strong>遗留缺陷列表默认不含已关闭</strong>（r55）：需显式
+<code>includeClosed=true</code>。</li>
+<li><strong>日期字段不可清空</strong>（r49）：<code>startDate/endDate</code>
+的 PUT 语义是 null=不改。</li>
+<li><strong>迭代/任务/缺陷/发布单尚无 <code>project_id</code>
+列</strong>（r49 遗留）：<code>X-Project-Id</code>
+对它们只做成员校验，不追加 SQL 过滤（需求池已完整隔离）。</li>
+<li><strong><code>/similar</code> 的同域加分看请求参数
+<code>domainId</code></strong>（r54
+注释）：不是看结果行自身域，勿误读。</li>
+<li><strong>文档编号有历史错位</strong>：<code>DELIVERED-MODULES.md</code>
+存在两个 <code>## 17</code>（需求变更单 / PDR
+评审），<code>DEMO-BY-ROLE.md</code> 的 §4.12–§4.13 顺序为
+r48→r47。不影响内容，属于整理项。</li>
+<li><strong>演示数据依赖相对日期</strong>：<code>expected_delivery_date</code>
+等按 <code>today−N</code> 生成，跨天后逾期清单条数会变（r56
+已知）。</li>
+</ol>
+<h2 id="7-风险与运维">7. 风险与运维</h2>
+<ul>
+<li><strong>TeamFlow</strong>：dsh 0.2.2 与插件 0.3.3
+不兼容导致流水线起不来，已升级 <strong>0.3.5</strong> 并验证（详见 <a
+href="TEAMFLOW-HOST-COMPAT.md"><code>TEAMFLOW-HOST-COMPAT.md</code></a>）。</li>
+<li><strong>push 抖动</strong>：本仓库到 GitHub 的 443 偶发
+<code>Empty reply from server</code>，统一用
+<code>git -c http.version=HTTP/1.1 push</code> 并重试。</li>
+<li><strong>门禁顺序敏感</strong>：部分门禁（<code>gate-order-verify</code>、<code>platform-verify</code>）依赖干净基线，串联跑之前先
+<code>platform-demo-reset</code>。</li>
+<li><strong><code>/tmp</code> 会被清理</strong>：pandoc 模板
+<code>/tmp/doc-tpl-wide.html</code> 与截图脚本如丢失需重建（模板内容见各
+doc 生成命令记录）。</li>
+</ul>
+<h2 id="8-复现本验收">8. 复现本验收</h2>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> platform-up <span class="kw">&amp;&amp;</span> <span class="fu">make</span> platform-seed <span class="kw">&amp;&amp;</span> <span class="fu">make</span> platform-demo-reset</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> s <span class="kw">in</span> platform-verify platform-test-negative access-verify rbac-verify collab-verify <span class="dt">\</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>         pdr-flow-verify pool-ops-verify pool-query-verify baseline-verify project-model-verify <span class="dt">\</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>         retro-verify custom-field-verify release-flow-verify release-order-verify change-verify <span class="dt">\</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>         gate-order-verify editability-verify automation-verify sprint-verify legacy-defect-verify <span class="dt">\</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>         attention-verify lint<span class="kw">;</span> <span class="cf">do</span> <span class="bu">echo</span> <span class="st">&quot;== </span><span class="va">$s</span><span class="st">&quot;</span><span class="kw">;</span> <span class="fu">bash</span> scripts/<span class="va">$s</span>.sh <span class="op">&gt;</span>/tmp/<span class="va">$s</span>.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span> <span class="kw">&amp;&amp;</span> <span class="bu">echo</span> OK <span class="kw">||</span> <span class="bu">echo</span> FAIL<span class="kw">;</span> <span class="cf">done</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">mvn</span> <span class="at">-o</span> <span class="at">-Dmaven.repo.local</span><span class="op">=</span><span class="va">$PWD</span>/.m2/repository <span class="at">-pl</span> req-service <span class="at">-am</span> test</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">mvn</span> <span class="at">-o</span> <span class="at">-Dmaven.repo.local</span><span class="op">=</span><span class="va">$PWD</span>/.m2/repository <span class="at">-pl</span> deliver-service <span class="at">-am</span> test</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="kw">(</span><span class="bu">cd</span> web <span class="kw">&amp;&amp;</span> <span class="ex">npm</span> run build<span class="kw">)</span></span></code></pre></div>
+</div></body></html>
