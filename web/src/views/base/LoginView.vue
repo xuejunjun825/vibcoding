@@ -6,6 +6,13 @@ import { landingRoute } from '@/router/landing'
 import { ApiError } from '@/api/client'
 
 /**
+ * 默认租户编码：部署配置 VITE_TENANT_CODES 未设置时的唯一回退值（r47 起为 t1）。
+ * 必须留在代码里而不是 env：Vite 的 build 走 production 模式，不读 .env.development，
+ * 把默认值放 env 会让 dev 与 build 分叉；web/.env.example 只作为覆盖口说明。
+ */
+const DEFAULT_TENANT_CODE = 't1'
+
+/**
  * 登录（AC-1）：租户 + 账号 → 签发 JWT。
  * 租户用可输入的 select（allow-create）：租户清单没有公共查询接口，
  * 选项来自部署配置 VITE_TENANT_CODES，输入其它编码也允许提交。
@@ -22,7 +29,7 @@ const errorMessage = ref('')
 const errorCode = ref('')
 
 const tenantOptions = computed(() => {
-  const raw = (import.meta.env.VITE_TENANT_CODES as string | undefined) || 'DEMO'
+  const raw = (import.meta.env.VITE_TENANT_CODES as string | undefined) || DEFAULT_TENANT_CODE
   return raw
     .split(',')
     .map((item) => item.trim())
@@ -42,7 +49,7 @@ const redirectTarget = computed(() => {
 })
 
 onMounted(() => {
-  tenantCode.value = tenantOptions.value[0]?.value ?? 'DEMO'
+  tenantCode.value = tenantOptions.value[0]?.value ?? DEFAULT_TENANT_CODE
 })
 
 function fail(caught: unknown): void {
